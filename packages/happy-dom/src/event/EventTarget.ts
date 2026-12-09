@@ -19,14 +19,16 @@ export default class EventTarget {
 	// Injected by WindowContextClassExtender
 	protected declare [PropertySymbol.window]: BrowserWindow;
 
-	public declare readonly [PropertySymbol.listeners]: {
+	// Back the accessors "listeners" and "listenerOptions", which allocate on first use: every node is
+	// an EventTarget, and few of them ever get a listener. Read these to only inspect the listeners.
+	public declare [PropertySymbol.listenersStore]: {
 		capturing: Map<string, TEventListener[]>;
 		bubbling: Map<string, TEventListener[]>;
-	};
-	public declare readonly [PropertySymbol.listenerOptions]: {
+	} | null;
+	public declare [PropertySymbol.listenerOptionsStore]: {
 		capturing: Map<string, IEventListenerOptions[]>;
 		bubbling: Map<string, IEventListenerOptions[]>;
-	};
+	} | null;
 
 	/**
 	 * Constructor.
@@ -43,14 +45,38 @@ export default class EventTarget {
 			);
 		}
 
-		this[PropertySymbol.listeners] = {
-			bubbling: new Map(),
-			capturing: new Map()
-		};
-		this[PropertySymbol.listenerOptions] = {
-			bubbling: new Map(),
-			capturing: new Map()
-		};
+		this[PropertySymbol.listenersStore] = null;
+		this[PropertySymbol.listenerOptionsStore] = null;
+	}
+
+	/**
+	 * Returns the event listeners, allocating them on first access.
+	 *
+	 * @returns Event listeners.
+	 */
+	public get [PropertySymbol.listeners](): {
+		capturing: Map<string, TEventListener[]>;
+		bubbling: Map<string, TEventListener[]>;
+	} {
+		if (!this[PropertySymbol.listenersStore]) {
+			this[PropertySymbol.listenersStore] = { bubbling: new Map(), capturing: new Map() };
+		}
+		return this[PropertySymbol.listenersStore];
+	}
+
+	/**
+	 * Returns the event listener options, allocating them on first access.
+	 *
+	 * @returns Event listener options.
+	 */
+	public get [PropertySymbol.listenerOptions](): {
+		capturing: Map<string, IEventListenerOptions[]>;
+		bubbling: Map<string, IEventListenerOptions[]>;
+	} {
+		if (!this[PropertySymbol.listenerOptionsStore]) {
+			this[PropertySymbol.listenerOptionsStore] = { bubbling: new Map(), capturing: new Map() };
+		}
+		return this[PropertySymbol.listenerOptionsStore];
 	}
 
 	/**
@@ -111,6 +137,10 @@ export default class EventTarget {
 	 * @param listener Listener.
 	 */
 	public removeEventListener(type: string, listener: TEventListener): void {
+		// A target that never had a listener has none to remove.
+		if (!this[PropertySymbol.listenersStore]) {
+			return;
+		}
 		const bubblingListeners = this[PropertySymbol.listeners].bubbling.get(type);
 		if (bubblingListeners) {
 			const index = bubblingListeners.indexOf(listener);
@@ -198,10 +228,17 @@ export default class EventTarget {
 	 * Destroys the node.
 	 */
 	public [PropertySymbol.destroy](): void {
-		this[PropertySymbol.listeners].capturing.clear();
-		this[PropertySymbol.listeners].bubbling.clear();
-		this[PropertySymbol.listenerOptions].capturing.clear();
-		this[PropertySymbol.listenerOptions].bubbling.clear();
+		// Destruction goes over the whole subtree: the accessors would allocate maps only to clear them.
+		const listeners = this[PropertySymbol.listenersStore];
+		const listenerOptions = this[PropertySymbol.listenerOptionsStore];
+		if (listeners) {
+			listeners.capturing.clear();
+			listeners.bubbling.clear();
+		}
+		if (listenerOptions) {
+			listenerOptions.capturing.clear();
+			listenerOptions.bubbling.clear();
+		}
 	}
 
 	/**
@@ -275,7 +312,7 @@ export default class EventTarget {
 		const eventPhase = event.eventPhase === EventPhaseEnum.capturing ? 'capturing' : 'bubbling';
 
 		// We need to clone the arrays because the listeners may remove themselves while we are iterating.
-		const listeners = this[PropertySymbol.listeners][eventPhase].get(event.type)?.slice();
+		const listeners = this[PropertySymbol.listenersStore]?.[eventPhase].get(event.type)?.slice();
 
 		if (listeners && listeners.length) {
 			const listenerOptions = this[PropertySymbol.listenerOptions][eventPhase]

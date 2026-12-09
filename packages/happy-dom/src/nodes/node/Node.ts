@@ -28,6 +28,20 @@ import NodeFactory from '../NodeFactory.js';
 import type SVGStyleElement from '../svg-style-element/SVGStyleElement.js';
 
 /**
+ * The query cache of a node.
+ */
+interface INodeCache {
+	querySelector: Map<string, ICachedQuerySelectorResult>;
+	querySelectorAll: Map<string, ICachedQuerySelectorAllResult>;
+	matches: Map<string, ICachedMatchesResult>;
+	elementsByTagName: Map<string, ICachedElementsByTagNameResult>;
+	elementsByTagNameNS: Map<string, ICachedElementsByTagNameResult>;
+	elementByTagName: Map<string, ICachedElementByTagNameResult>;
+	elementById: Map<string, ICachedElementByIdResult>;
+	computedStyle: ICachedComputedStyleResult | null;
+}
+
+/**
  * Where the last lookup in a list of children found its child (see indexOfChild()).
  */
 const LAST_FOUND = Symbol('lastFound');
@@ -73,6 +87,84 @@ function indexOfChild(list: Node[], node: Node): number {
 		cached[LAST_FOUND] = index;
 	}
 	return index;
+}
+
+/**
+ * Clears the results in a node's own query cache.
+ *
+ * A function and not a private method: a custom element upgraded in place returns the existing
+ * element from its constructor, and a class with private methods cannot be initialized twice on the
+ * same object.
+ *
+ * @param cache Cache.
+ */
+function clearOwnCache(cache: INodeCache): void {
+	if (cache.querySelector.size) {
+		for (const item of cache.querySelector.values()) {
+			if (item.result) {
+				item.result = null;
+			}
+		}
+		cache.querySelector = new Map();
+	}
+
+	if (cache.querySelectorAll.size) {
+		for (const item of cache.querySelectorAll.values()) {
+			if (item.result) {
+				item.result = null;
+			}
+		}
+		cache.querySelectorAll = new Map();
+	}
+
+	if (cache.matches.size) {
+		for (const item of cache.matches.values()) {
+			if (item.result) {
+				item.result = null;
+			}
+		}
+		cache.matches = new Map();
+	}
+
+	if (cache.elementsByTagName.size) {
+		for (const item of cache.elementsByTagName.values()) {
+			if (item.result) {
+				item.result = null;
+			}
+		}
+		cache.elementsByTagName = new Map();
+	}
+
+	if (cache.elementsByTagNameNS.size) {
+		for (const item of cache.elementsByTagNameNS.values()) {
+			if (item.result) {
+				item.result = null;
+			}
+		}
+		cache.elementsByTagNameNS = new Map();
+	}
+
+	if (cache.elementByTagName.size) {
+		for (const item of cache.elementByTagName.values()) {
+			if (item.result) {
+				item.result = null;
+			}
+		}
+		cache.elementByTagName = new Map();
+	}
+
+	if (cache.elementById.size) {
+		for (const item of cache.elementById.values()) {
+			if (item.result) {
+				item.result = null;
+			}
+		}
+		cache.elementById = new Map();
+	}
+
+	if (cache.computedStyle?.result) {
+		cache.computedStyle.result = null;
+	}
 }
 
 /**
@@ -130,16 +222,9 @@ export default class Node extends EventTarget {
 	public declare [PropertySymbol.elementArray]: Element[];
 	public declare [PropertySymbol.childNodes]: NodeList<Node> | null;
 	public declare [PropertySymbol.assignedToSlot]: HTMLSlotElement | null;
-	public declare [PropertySymbol.cache]: {
-		querySelector: Map<string, ICachedQuerySelectorResult>;
-		querySelectorAll: Map<string, ICachedQuerySelectorAllResult>;
-		matches: Map<string, ICachedMatchesResult>;
-		elementsByTagName: Map<string, ICachedElementsByTagNameResult>;
-		elementsByTagNameNS: Map<string, ICachedElementsByTagNameResult>;
-		elementByTagName: Map<string, ICachedElementByTagNameResult>;
-		elementById: Map<string, ICachedElementByIdResult>;
-		computedStyle: ICachedComputedStyleResult | null;
-	};
+	// Backs the accessor "cache", which allocates on first use: most nodes are never queried.
+	// Read this to only inspect the cache.
+	public declare [PropertySymbol.cacheStore]: INodeCache | null;
 	public declare [PropertySymbol.affectsCache]: ICachedResult[];
 
 	// Needs to be implemented by the sub-class
@@ -174,16 +259,7 @@ export default class Node extends EventTarget {
 		this[PropertySymbol.elementArray] = [];
 		this[PropertySymbol.childNodes] = null;
 		this[PropertySymbol.assignedToSlot] = null;
-		this[PropertySymbol.cache] = {
-			querySelector: new Map(),
-			querySelectorAll: new Map(),
-			matches: new Map(),
-			elementsByTagName: new Map(),
-			elementsByTagNameNS: new Map(),
-			elementByTagName: new Map(),
-			elementById: new Map(),
-			computedStyle: null
-		};
+		this[PropertySymbol.cacheStore] = null;
 		this[PropertySymbol.affectsCache] = [];
 
 		// Window injected by WindowContextClassExtender (used when the Node can be created using "new" keyword)
@@ -388,6 +464,27 @@ export default class Node extends EventTarget {
 			return base.href;
 		}
 		return this[PropertySymbol.window].location.href;
+	}
+
+	/**
+	 * Returns the query cache, allocating it on first access.
+	 *
+	 * @returns Cache.
+	 */
+	public get [PropertySymbol.cache](): INodeCache {
+		if (!this[PropertySymbol.cacheStore]) {
+			this[PropertySymbol.cacheStore] = {
+				querySelector: new Map(),
+				querySelectorAll: new Map(),
+				matches: new Map(),
+				elementsByTagName: new Map(),
+				elementsByTagNameNS: new Map(),
+				elementByTagName: new Map(),
+				elementById: new Map(),
+				computedStyle: null
+			};
+		}
+		return this[PropertySymbol.cacheStore];
 	}
 
 	/**
@@ -935,73 +1032,12 @@ export default class Node extends EventTarget {
 	 * Clears query selector cache.
 	 */
 	public [PropertySymbol.clearCache](): void {
-		const cache = this[PropertySymbol.cache];
+		// Called for every node inserted or removed: a node never queried has no cache of its own,
+		// and the accessor would allocate one only to clear it.
+		const cache = this[PropertySymbol.cacheStore];
 
-		if (cache.querySelector.size) {
-			for (const item of cache.querySelector.values()) {
-				if (item.result) {
-					item.result = null;
-				}
-			}
-			cache.querySelector = new Map();
-		}
-
-		if (cache.querySelectorAll.size) {
-			for (const item of cache.querySelectorAll.values()) {
-				if (item.result) {
-					item.result = null;
-				}
-			}
-			cache.querySelectorAll = new Map();
-		}
-
-		if (cache.matches.size) {
-			for (const item of cache.matches.values()) {
-				if (item.result) {
-					item.result = null;
-				}
-			}
-			cache.matches = new Map();
-		}
-
-		if (cache.elementsByTagName.size) {
-			for (const item of cache.elementsByTagName.values()) {
-				if (item.result) {
-					item.result = null;
-				}
-			}
-			cache.elementsByTagName = new Map();
-		}
-
-		if (cache.elementsByTagNameNS.size) {
-			for (const item of cache.elementsByTagNameNS.values()) {
-				if (item.result) {
-					item.result = null;
-				}
-			}
-			cache.elementsByTagNameNS = new Map();
-		}
-
-		if (cache.elementByTagName.size) {
-			for (const item of cache.elementByTagName.values()) {
-				if (item.result) {
-					item.result = null;
-				}
-			}
-			cache.elementByTagName = new Map();
-		}
-
-		if (cache.elementById.size) {
-			for (const item of cache.elementById.values()) {
-				if (item.result) {
-					item.result = null;
-				}
-			}
-			cache.elementById = new Map();
-		}
-
-		if (cache.computedStyle?.result) {
-			cache.computedStyle.result = null;
+		if (cache) {
+			clearOwnCache(cache);
 		}
 
 		const affectsCache = this[PropertySymbol.affectsCache];
