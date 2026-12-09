@@ -37,6 +37,8 @@ What a page can observe:
 
 The package also carries the public suffix list that happy-dom 21.0.4 was published with: upstream's release regenerates it, and the file at the `v21.0.4` tag lacks two entries. Before a release, CI compares the package with happy-dom 21.0.4 on npm file by file. Only the files these patches change may differ, plus the version file and the package's name, version, description, links and README.
 
+CI also renders wcstack's benchmark pages (`wcstack/bench/`) with @wcstack/server on both: the HTML must be byte for byte the same, and the renders must stay faster than with happy-dom 21.0.4, alternating between the two in one process. It runs the tests of @wcstack/server and @wcstack/state on the package as well.
+
 ## Upstream
 
 - [capricorn86/happy-dom#2047](https://github.com/capricorn86/happy-dom/pull/2047) makes a change like the first fix, and [capricorn86/happy-dom#2271](https://github.com/capricorn86/happy-dom/pull/2271) one like the third.

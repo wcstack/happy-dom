@@ -22,7 +22,7 @@ jobs:
 
     steps:
       # The whole history: check-package.mjs diffs against the upstream commit.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -49,7 +49,7 @@ jobs:
       - name: Compare the package with the upstream release
         run: node wcstack/check-package.mjs "$RUNNER_TEMP"/package/*.tgz
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: package
           path: ${{ runner.temp }}/package/*.tgz
@@ -60,12 +60,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: package
           path: ${{ runner.temp }}/package
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: wcstack/wcstack
           path: wcstack
@@ -93,3 +93,64 @@ jobs:
           npm ci
           npm install --no-save "happy-dom@file:$(ls "$RUNNER_TEMP"/package/*.tgz)"
           npm test
+
+  # The pages of wcstack/bench/ rendered with @wcstack/server: the HTML must be the same with this
+  # package as with the upstream release, and the renders must stay faster than with it.
+  outputs-and-speed:
+    needs: happy-dom
+    runs-on: ubuntu-latest
+    env:
+      WCSTACK_DIR: ${{ github.workspace }}/wcstack
+
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+
+      # This repository, for wcstack/bench/
+      - uses: actions/checkout@v6
+        with:
+          path: fork
+
+      - uses: actions/checkout@v6
+        with:
+          repository: wcstack/wcstack
+          path: wcstack
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Install the dependencies of @wcstack/server
+        working-directory: wcstack/packages/server
+        run: npm ci
+
+      # The heap is large because the server on wcstack's main does not close a render's window yet:
+      # one process that renders every page keeps them all.
+      - name: Render every page with the upstream release
+        run: node --max-old-space-size=8192 fork/wcstack/bench/output-hash.mjs --out "$RUNNER_TEMP/upstream.json"
+
+      - name: Render every page with this package
+        run: |
+          (cd wcstack/packages/server && npm install --no-save "happy-dom@file:$(ls "$RUNNER_TEMP"/package/*.tgz)")
+          node --max-old-space-size=8192 fork/wcstack/bench/output-hash.mjs --out "$RUNNER_TEMP/package.json"
+
+      - name: Compare the outputs
+        run: node fork/wcstack/bench/output-hash.mjs --diff "$RUNNER_TEMP/upstream.json" "$RUNNER_TEMP/package.json"
+
+      # Each page in a process of its own (the windows the server keeps would add up). The expected
+      # speed-ups are floors well below what the fixes give, to catch a fix lost in a rebase.
+      - name: Compare the speed with the upstream release
+        run: |
+          version="$(node -p "require('./fork/wcstack/upstream.json').version")"
+          mkdir -p "$RUNNER_TEMP/upstream" "$RUNNER_TEMP/this"
+          (cd "$RUNNER_TEMP/upstream" && npm pack "happy-dom@$version" --silent && tar -xzf "happy-dom-$version.tgz")
+          tar -xzf "$RUNNER_TEMP"/package/*.tgz -C "$RUNNER_TEMP/this"
+          compare() {
+            node fork/wcstack/bench/ab-inprocess.mjs "$RUNNER_TEMP/upstream/package/lib" "$RUNNER_TEMP/this/package/lib" --max-old-mb 6144 "$@"
+          }
+          compare --only list:10000 --rounds 2 --block 1 --warmup 1 --expect list:10000=5
+          for page in list:1000=1.4 table:1000=1.4 example-ssr:1000=1.3 min:1=1.05 news-home:5=1.0; do
+            compare --only "${page%%=*}" --rounds 10 --block 3 --warmup 5 --expect "$page"
+          done
