@@ -168,6 +168,66 @@ function clearOwnCache(cache: INodeCache): void {
 }
 
 /**
+ * Removes all the child nodes of a fragment that is being inserted, in one step, and returns them in
+ * tree order.
+ *
+ * The DOM's insert algorithm empties the fragment before it inserts the nodes ("remove its children
+ * with the suppress observers flag set", then one mutation record for the fragment). Taking the first
+ * child again and again instead copies the rest of the child array for each one, so inserting a
+ * fragment took time in proportion to the square of its number of children.
+ *
+ * Each node goes through the same steps as in removeChild(), except that the arrays are emptied once
+ * and the fragment gets one mutation record.
+ *
+ * @param fragment Fragment.
+ * @returns The nodes that were its children.
+ */
+function takeChildNodes(fragment: Node): Node[] {
+	const nodeArray = fragment[PropertySymbol.nodeArray];
+	const nodes = nodeArray.slice();
+
+	if (!nodes.length) {
+		return nodes;
+	}
+
+	nodeArray.length = 0;
+	fragment[PropertySymbol.elementArray].length = 0;
+
+	for (const node of nodes) {
+		node[PropertySymbol.parentNode] = null;
+		node[PropertySymbol.clearCache]();
+
+		if (node[PropertySymbol.assignedToSlot]) {
+			const index = node[PropertySymbol.assignedToSlot][PropertySymbol.assignedNodes].indexOf(node);
+			if (index !== -1) {
+				node[PropertySymbol.assignedToSlot][PropertySymbol.assignedNodes].splice(index, 1);
+			}
+			node[PropertySymbol.assignedToSlot] = null;
+		}
+
+		node[PropertySymbol.disconnectedFromNode]();
+
+		for (const mutationListener of fragment[PropertySymbol.mutationListeners]) {
+			if (mutationListener.options?.subtree && mutationListener.callback.deref()) {
+				node[PropertySymbol.unobserveMutations](mutationListener);
+			}
+		}
+	}
+
+	fragment[PropertySymbol.reportMutation](
+		new MutationRecord({
+			target: fragment[PropertySymbol.proxy] || fragment,
+			type: MutationTypeEnum.childList,
+			removedNodes: nodes,
+			previousSibling: null,
+			nextSibling: null
+		})
+	);
+
+	return nodes;
+}
+
+/**
  * Node.
  */
 export default class Node extends EventTarget {
@@ -676,9 +736,8 @@ export default class Node extends EventTarget {
 		// If the type is DocumentFragment, then the child nodes of if it should be moved instead of the actual node.
 		// See: https://developer.mozilla.org/en-US/docs/Web/API/DocumentFragment
 		if (node[PropertySymbol.nodeType] === NodeTypeEnum.documentFragmentNode) {
-			const childNodes = node[PropertySymbol.nodeArray];
-			while (childNodes.length) {
-				this.appendChild(childNodes[0]);
+			for (const childNode of takeChildNodes(node)) {
+				this.appendChild(childNode);
 			}
 			return node;
 		}
@@ -828,9 +887,8 @@ export default class Node extends EventTarget {
 		// If the type is DocumentFragment, then the child nodes of if it should be moved instead of the actual node.
 		// See: https://developer.mozilla.org/en-US/docs/Web/API/DocumentFragment
 		if (newNode[PropertySymbol.nodeType] === NodeTypeEnum.documentFragmentNode) {
-			const childNodes = (<Node>newNode)[PropertySymbol.nodeArray];
-			while (childNodes.length > 0) {
-				this[PropertySymbol.insertBefore](childNodes[0], referenceNode, true);
+			for (const childNode of takeChildNodes(<Node>newNode)) {
+				this[PropertySymbol.insertBefore](childNode, referenceNode, true);
 			}
 			return newNode;
 		}

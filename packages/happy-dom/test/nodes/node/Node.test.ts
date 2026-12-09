@@ -639,6 +639,52 @@ describe('Node', () => {
 			expect(div.innerHTML).toBe('<div>Div</div><span>Span</span>');
 		});
 
+		it('Empties a DocumentFragment before it appends its child nodes, in order, with one mutation record for the fragment.', () => {
+			const parent = document.createElement('div');
+			const end = parent.appendChild(document.createComment('end'));
+			document.body.appendChild(parent);
+			const fragment = document.createDocumentFragment();
+			const seen: string[] = [];
+
+			/**
+			 * Records, when it is connected, how many nodes are left in the fragment.
+			 */
+			class FragmentProbeAppend extends window.HTMLElement {
+				/**
+				 *
+				 */
+				public connectedCallback(): void {
+					seen.push(`${this.id}:${fragment.childNodes.length}`);
+				}
+			}
+			window.customElements.define('fragment-probe-append', FragmentProbeAppend);
+
+			for (const id of ['a', 'b', 'c']) {
+				const probe = document.createElement('fragment-probe-append');
+				probe.id = id;
+				fragment.appendChild(probe);
+			}
+
+			const observer = new window.MutationObserver(() => {});
+			observer.observe(fragment, { childList: true });
+
+			parent.appendChild(fragment);
+
+			const records = observer.takeRecords();
+			observer.disconnect();
+
+			expect(seen).toEqual(['a:0', 'b:0', 'c:0']);
+			expect(Array.from(parent.children).map((child) => child.id)).toEqual(['a', 'b', 'c']);
+			expect(fragment.childNodes.length).toBe(0);
+			expect(records.length).toBe(1);
+			expect(records[0].target).toBe(fragment);
+			expect(Array.from(records[0].removedNodes).map((node) => (<HTMLElement>node).id)).toEqual([
+				'a',
+				'b',
+				'c'
+			]);
+		});
+
 		it('Throws an error if the node to append is the parent of the current node.', () => {
 			const parent = document.createElement('div');
 			const child1 = document.createElement('div');
@@ -790,6 +836,52 @@ describe('Node', () => {
 			expect(parent.innerHTML).toEqual(
 				'<span></span><div>Template DIV 1</div><span>Template SPAN 1</span><span></span>'
 			);
+		});
+
+		it('Empties a DocumentFragment before it inserts its child nodes, in order, with one mutation record for the fragment.', () => {
+			const parent = document.createElement('div');
+			const end = parent.appendChild(document.createComment('end'));
+			document.body.appendChild(parent);
+			const fragment = document.createDocumentFragment();
+			const seen: string[] = [];
+
+			/**
+			 * Records, when it is connected, how many nodes are left in the fragment.
+			 */
+			class FragmentProbeInsert extends window.HTMLElement {
+				/**
+				 *
+				 */
+				public connectedCallback(): void {
+					seen.push(`${this.id}:${fragment.childNodes.length}`);
+				}
+			}
+			window.customElements.define('fragment-probe-insert', FragmentProbeInsert);
+
+			for (const id of ['a', 'b', 'c']) {
+				const probe = document.createElement('fragment-probe-insert');
+				probe.id = id;
+				fragment.appendChild(probe);
+			}
+
+			const observer = new window.MutationObserver(() => {});
+			observer.observe(fragment, { childList: true });
+
+			parent.insertBefore(fragment, end);
+
+			const records = observer.takeRecords();
+			observer.disconnect();
+
+			expect(seen).toEqual(['a:0', 'b:0', 'c:0']);
+			expect(Array.from(parent.children).map((child) => child.id)).toEqual(['a', 'b', 'c']);
+			expect(fragment.childNodes.length).toBe(0);
+			expect(records.length).toBe(1);
+			expect(records[0].target).toBe(fragment);
+			expect(Array.from(records[0].removedNodes).map((node) => (<HTMLElement>node).id)).toEqual([
+				'a',
+				'b',
+				'c'
+			]);
 		});
 
 		it('Inserts a Node after all children if reference node is "null".', () => {
