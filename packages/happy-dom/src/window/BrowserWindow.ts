@@ -204,7 +204,7 @@ import type XMLHttpRequestUpload from '../xml-http-request/XMLHttpRequestUpload.
 import XMLSerializer from '../xml-serializer/XMLSerializer.js';
 import type CrossOriginBrowserWindow from './CrossOriginBrowserWindow.js';
 import type INodeJSGlobal from './INodeJSGlobal.js';
-import VMGlobalPropertyScript from './VMGlobalPropertyScript.js';
+import VMGlobalPropertyScript, { VM_GLOBAL_PROPERTY_NAMES } from './VMGlobalPropertyScript.js';
 import WindowPageOpenUtility from './WindowPageOpenUtility.js';
 import type { PerformanceObserverEntryList as IPerformanceObserverEntryList } from 'node:perf_hooks';
 import { PerformanceObserver, PerformanceEntry } from 'node:perf_hooks';
@@ -389,6 +389,44 @@ class Timeout {
 	constructor(callback: () => void) {
 		this.callback = callback;
 	}
+}
+
+const LAZY_GLOBAL_PROPERTIES = new Map<string, PropertyDescriptor>();
+
+/**
+ * The accessor a window has for a global property its VM context gives it, until the context is made:
+ * reading it makes the context (which replaces it with the context's value), assigning it replaces it
+ * with the value. One per name for all windows.
+ *
+ * @param name Name.
+ * @returns Property descriptor.
+ */
+function lazyGlobalProperty(name: string): PropertyDescriptor {
+	let descriptor = LAZY_GLOBAL_PROPERTIES.get(name);
+	if (!descriptor) {
+		descriptor = {
+			configurable: true,
+			enumerable: true,
+			get(this: BrowserWindow): unknown {
+				this[PropertySymbol.setupVMContext]();
+				// A window that makes no context (GlobalWindow) has no value to put in its place.
+				if (Object.getOwnPropertyDescriptor(this, name)?.get) {
+					delete (<any>this)[name];
+				}
+				return (<any>this)[name];
+			},
+			set(this: BrowserWindow, value: unknown): void {
+				Object.defineProperty(this, name, {
+					configurable: true,
+					enumerable: true,
+					writable: true,
+					value
+				});
+			}
+		};
+		LAZY_GLOBAL_PROPERTIES.set(name, descriptor);
+	}
+	return descriptor;
 }
 
 /**
@@ -918,7 +956,13 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 
 		WindowBrowserContext.setWindowBrowserFrameRelation(this, this.#browserFrame);
 
-		this[PropertySymbol.setupVMContext]();
+		// The VM context is made when code first runs in the window (evaluateScript()), or when one of
+		// the global properties it gives the window (Array, Error, eval...) is first read: a window that
+		// does neither — a server rendering a page — does not pay for it (about two thirds of the cost
+		// of a window). Until then, each of those properties is an accessor that makes the context.
+		for (const name of VM_GLOBAL_PROPERTY_NAMES) {
+			Object.defineProperty(this, name, lazyGlobalProperty(name));
+		}
 
 		WindowContextClassExtender.extendClasses(this);
 
@@ -2932,14 +2976,23 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 	 * @returns any.
 	 */
 	public [PropertySymbol.evaluateScript](code: string, options?: { filename?: string }): any {
+		this[PropertySymbol.setupVMContext]();
 		return new VM.Script(code, options).runInContext(this);
 	}
 
 	/**
 	 * Setup of VM context.
 	 */
-	protected [PropertySymbol.setupVMContext](): void {
+	public [PropertySymbol.setupVMContext](): void {
 		if (!VM.isContext(this)) {
+			// The accessors that make the context (see the constructor): the script below reads each name
+			// through the window first, so they have to be gone. A property assigned since (extendClasses()
+			// gives the window its AbortController) is a value now, and stays.
+			for (const name of VM_GLOBAL_PROPERTY_NAMES) {
+				if (Object.getOwnPropertyDescriptor(this, name)?.get) {
+					delete (<any>this)[name];
+				}
+			}
 			VM.createContext(this);
 
 			// Sets global properties from the VM to the Window object.

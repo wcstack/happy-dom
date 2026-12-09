@@ -84,7 +84,7 @@ export default class GlobalWindow extends Window {
 	/**
 	 * @override
 	 */
-	protected override [PropertySymbol.setupVMContext](): void {
+	public override [PropertySymbol.setupVMContext](): void {
 		// Do nothing
 	}
 }

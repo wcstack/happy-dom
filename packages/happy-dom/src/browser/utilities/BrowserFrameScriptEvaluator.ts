@@ -1,4 +1,5 @@
 import CSSModule from '../../module/CSSModule.js';
+import * as PropertySymbol from '../../PropertySymbol.js';
 import ECMAScriptModule from '../../module/ECMAScriptModule.js';
 import JSONModule from '../../module/JSONModule.js';
 import ModuleFactory from '../../module/ModuleFactory.js';
@@ -21,6 +22,7 @@ export default class BrowserFrameScriptEvaluator {
 			throw new Error('The frame has been destroyed, the "window" property is not set.');
 		}
 		script = typeof script === 'string' ? new Script(script) : script;
+		frame.window[PropertySymbol.setupVMContext]();
 		return script.runInContext(frame.window);
 	}
 

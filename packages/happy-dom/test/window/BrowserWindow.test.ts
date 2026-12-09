@@ -19,6 +19,8 @@ import type MessageEvent from '../../src/event/events/MessageEvent.js';
 import Event from '../../src/event/Event.js';
 import type ErrorEvent from '../../src/event/events/ErrorEvent.js';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
+import VM from 'vm';
+import * as PropertySymbol from '../../src/PropertySymbol.js';
 import Permissions from '../../src/permissions/Permissions.js';
 import Clipboard from '../../src/clipboard/Clipboard.js';
 import PackageVersion from '../../src/version.js';
@@ -319,6 +321,43 @@ describe('BrowserWindow', () => {
 			expect(window.document.body.ownerDocument).toBe(window.document);
 			expect(window.document.body.isConnected).toBe(true);
 			expect(window.document.body.getRootNode()).toBe(window.document);
+		});
+	});
+
+	describe('VM context', () => {
+		it('Is not made until code runs in the window or a global property it gives is read.', () => {
+			const pageWindow = browser.newPage().mainFrame.window;
+			expect(VM.isContext(pageWindow)).toBe(false);
+			pageWindow.document.body.innerHTML = '<div><span>text</span></div>';
+			pageWindow.document.body.querySelector('span')!.remove();
+			expect(pageWindow.document.body.innerHTML).toBe('<div></div>');
+			expect(VM.isContext(pageWindow)).toBe(false);
+			expect(typeof pageWindow.Array).toBe('function');
+			expect(VM.isContext(pageWindow)).toBe(true);
+		});
+
+		it('Is made when code runs in the window.', () => {
+			const pageWindow = browser.newPage().mainFrame.window;
+			pageWindow[PropertySymbol.evaluateScript]('globalThis.ran = true;');
+			expect(VM.isContext(pageWindow)).toBe(true);
+			expect((<any>pageWindow).ran).toBe(true);
+		});
+
+		it('Gives the global properties of the context once it is made.', () => {
+			const pageWindow = browser.newPage().mainFrame.window;
+			expect(pageWindow.Error).not.toBe(Error);
+			expect(pageWindow.eval('Error === window.Error && [].constructor === window.Array')).toBe(
+				true
+			);
+		});
+
+		it('Keeps a global property assigned before the context is made.', () => {
+			const pageWindow = browser.newPage().mainFrame.window;
+			const value = {};
+			(<any>pageWindow).Intl = value;
+			pageWindow[PropertySymbol.evaluateScript]('1');
+			expect(VM.isContext(pageWindow)).toBe(true);
+			expect(pageWindow.Intl).toBe(value);
 		});
 	});
 
