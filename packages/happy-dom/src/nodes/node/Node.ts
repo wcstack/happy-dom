@@ -28,6 +28,54 @@ import NodeFactory from '../NodeFactory.js';
 import type SVGStyleElement from '../svg-style-element/SVGStyleElement.js';
 
 /**
+ * Where the last lookup in a list of children found its child (see indexOfChild()).
+ */
+const LAST_FOUND = Symbol('lastFound');
+
+/**
+ * How far from the last position indexOfChild() looks before it searches the whole list.
+ */
+const NEAR = 8;
+
+/**
+ * Returns the position of a child in a list of children of a parent (its nodes or its elements), or -1.
+ *
+ * It looks near the position where the last lookup in that list found its child, and at the end of the
+ * list, before it searches the whole list. Walking the siblings, inserting before a node that stays last,
+ * and removing children from the last one — also when other nodes stay between them, as the comments a
+ * rendered list keeps between its rows — then cost the same whatever the number of siblings; searching
+ * from the start each time made each of them cost in proportion to it. A position is always checked
+ * against the list, so a stale one only costs the search.
+ *
+ * @param list List of children.
+ * @param node Node.
+ * @returns Position, or -1.
+ */
+function indexOfChild(list: Node[], node: Node): number {
+	const cached = <{ [LAST_FOUND]?: number }>(<unknown>list);
+	const length = list.length;
+	const last = cached[LAST_FOUND];
+	if (last !== undefined) {
+		for (let distance = 0; distance <= NEAR; distance++) {
+			const after = last + distance;
+			if (after < length && list[after] === node) {
+				return (cached[LAST_FOUND] = after);
+			}
+			const before = last - distance;
+			if (distance > 0 && before >= 0 && before < length && list[before] === node) {
+				return (cached[LAST_FOUND] = before);
+			}
+		}
+	}
+	const end = length - 1;
+	const index = list[end] === node ? end : list.indexOf(node);
+	if (index !== -1) {
+		cached[LAST_FOUND] = index;
+	}
+	return index;
+}
+
+/**
  * Node.
  */
 export default class Node extends EventTarget {
@@ -266,7 +314,7 @@ export default class Node extends EventTarget {
 	public get previousSibling(): Node | null {
 		if (this[PropertySymbol.parentNode]) {
 			const nodeArray = this[PropertySymbol.parentNode][PropertySymbol.nodeArray];
-			const index = nodeArray.indexOf(this[PropertySymbol.proxy] || this);
+			const index = indexOfChild(nodeArray, this[PropertySymbol.proxy] || this);
 			if (index > 0) {
 				return nodeArray[index - 1];
 			}
@@ -282,7 +330,7 @@ export default class Node extends EventTarget {
 	public get nextSibling(): Node | null {
 		if (this[PropertySymbol.parentNode]) {
 			const nodeArray = this[PropertySymbol.parentNode][PropertySymbol.nodeArray];
-			const index = nodeArray.indexOf(this[PropertySymbol.proxy] || this);
+			const index = indexOfChild(nodeArray, this[PropertySymbol.proxy] || this);
 			if (index > -1 && index + 1 < nodeArray.length) {
 				return nodeArray[index + 1];
 			}
@@ -584,7 +632,7 @@ export default class Node extends EventTarget {
 			node = node[PropertySymbol.proxy];
 		}
 
-		const index = this[PropertySymbol.nodeArray].indexOf(node);
+		const index = indexOfChild(this[PropertySymbol.nodeArray], node);
 
 		if (index === -1) {
 			throw new this[PropertySymbol.window].DOMException(
@@ -602,7 +650,7 @@ export default class Node extends EventTarget {
 		this[PropertySymbol.nodeArray].splice(index, 1);
 
 		if (node[PropertySymbol.nodeType] === NodeTypeEnum.elementNode) {
-			const index = this[PropertySymbol.elementArray].indexOf(<Element>node);
+			const index = indexOfChild(this[PropertySymbol.elementArray], <Element>node);
 			if (index !== -1) {
 				this[PropertySymbol.elementArray].splice(index, 1);
 			}
@@ -700,7 +748,7 @@ export default class Node extends EventTarget {
 		const nodeArray = this[PropertySymbol.nodeArray];
 
 		// We need to check if the referenceNode is a child of this node before removing it from its parent, as the parent may be the same node and the index would be wrong.
-		if (!nodeArray.includes(referenceNode)) {
+		if (indexOfChild(nodeArray, referenceNode) === -1) {
 			throw new this[PropertySymbol.window].DOMException(
 				"Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node."
 			);
@@ -714,17 +762,25 @@ export default class Node extends EventTarget {
 
 		newNode[PropertySymbol.clearCache]();
 
-		const index = nodeArray.indexOf(referenceNode);
+		const index = indexOfChild(nodeArray, referenceNode);
 
 		if (newNode[PropertySymbol.nodeType] === NodeTypeEnum.elementNode) {
 			const elementArray = this[PropertySymbol.elementArray];
 			if (referenceNode[PropertySymbol.nodeType] === NodeTypeEnum.elementNode) {
-				elementArray.splice(elementArray.indexOf(<Element>referenceNode), 0, <Element>newNode);
+				elementArray.splice(
+					indexOfChild(elementArray, <Element>referenceNode),
+					0,
+					<Element>newNode
+				);
 			} else {
 				let isInserted = false;
 				for (let i = index, max = nodeArray.length; i < max; i++) {
 					if (nodeArray[i][PropertySymbol.nodeType] === NodeTypeEnum.elementNode) {
-						elementArray.splice(elementArray.indexOf(<Element>nodeArray[i]), 0, <Element>newNode);
+						elementArray.splice(
+							indexOfChild(elementArray, <Element>nodeArray[i]),
+							0,
+							<Element>newNode
+						);
 						isInserted = true;
 						break;
 					}
