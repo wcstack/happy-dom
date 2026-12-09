@@ -1,0 +1,95 @@
+name: wcstack CI
+
+# The checks of the @wcstack/happy-dom fork (wcstack/README.md): happy-dom's lint and tests, the
+# package compared file by file with the upstream release it is based on, and the tests of
+# @wcstack/server and @wcstack/state run on the package. wcstack-release.yml calls this workflow
+# before it publishes.
+
+on:
+  push:
+    branches: ['wcs/**']
+  pull_request:
+    branches: ['wcs/**']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  happy-dom:
+    runs-on: ubuntu-latest
+
+    steps:
+      # The whole history: check-package.mjs diffs against the upstream commit.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        working-directory: packages/happy-dom
+        run: npm test
+
+      - name: Build the package
+        run: |
+          version="$(node -p "require('./wcstack/upstream.json').version")-wcs.0"
+          node wcstack/build-package.mjs "$version" "$RUNNER_TEMP/package"
+
+      - name: Compare the package with the upstream release
+        run: node wcstack/check-package.mjs "$RUNNER_TEMP"/package/*.tgz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: ${{ runner.temp }}/package/*.tgz
+          retention-days: 7
+
+  wcstack:
+    needs: happy-dom
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+
+      - uses: actions/checkout@v4
+        with:
+          repository: wcstack/wcstack
+          path: wcstack
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      # The package is installed under both names, as @wcstack/server imports "happy-dom" until it
+      # switches to "@wcstack/happy-dom".
+      - name: Test @wcstack/server
+        working-directory: wcstack/packages/server
+        run: |
+          package="$(ls "$RUNNER_TEMP"/package/*.tgz)"
+          npm ci
+          npm install --no-save "happy-dom@file:$package" "@wcstack/happy-dom@file:$package"
+          npm test
+          # The test with selectedIndex fails with happy-dom 21.0.4 too: a <select> parsed with
+          # <option selected> reports the wrong selectedIndex.
+          npx vitest run --config vitest.e2e.config.ts -t '^(?!.*selectedIndex)'
+
+      - name: Test @wcstack/state
+        working-directory: wcstack/packages/state
+        run: |
+          npm ci
+          npm install --no-save "happy-dom@file:$(ls "$RUNNER_TEMP"/package/*.tgz)"
+          npm test

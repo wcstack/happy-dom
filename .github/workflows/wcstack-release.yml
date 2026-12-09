@@ -1,0 +1,64 @@
+name: wcstack release
+
+# Publishes @wcstack/happy-dom when a tag v<version>-wcs.<n> is pushed (wcstack/README.md): runs
+# the checks of wcstack-ci.yml on the tagged commit, builds the package with the tag's version,
+# compares it with the upstream release again and publishes it. npm authenticates the job by Trusted
+# Publishing (OIDC), which is set up for this file once the package exists on npm; a version already
+# on npm is not published again.
+
+on:
+  push:
+    tags: ['v*-wcs.*']
+
+concurrency:
+  group: wcstack-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/wcstack-ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # No registry-url: setup-node would write an .npmrc with an empty token, which keeps npm from
+      # using Trusted Publishing.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      # Trusted Publishing needs npm 11.5.1 or later.
+      - name: Install the latest npm
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the package
+        run: node wcstack/build-package.mjs "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/package"
+
+      - name: Compare the package with the upstream release
+        run: node wcstack/check-package.mjs "$RUNNER_TEMP"/package/*.tgz
+
+      # The version is a prerelease in semver's terms, which npm publishes only with --tag.
+      - name: Publish
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ "$(npm view "@wcstack/happy-dom@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "@wcstack/happy-dom@$version is already on npm."
+            exit 0
+          fi
+          npm publish "$RUNNER_TEMP"/package/*.tgz --access public --tag latest
