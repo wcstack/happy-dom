@@ -20,9 +20,6 @@ export default class Permissions {
 	 * @param window Window.
 	 */
 	constructor(window: BrowserWindow) {
-		if (!window?.document) {
-			new TypeError('Invalid constructor');
-		}
 		this.#window = window;
 	}
 
