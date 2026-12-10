@@ -3117,11 +3117,13 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 	 */
 	public [PropertySymbol.bindMethods](): void {
 		for (const _class of [BrowserWindow, EventTarget]) {
-			const propertyDescriptors = Object.getOwnPropertyDescriptors(_class.prototype);
-			const keys: Array<string | symbol> = Object.keys(propertyDescriptors);
+			const prototype = _class.prototype;
 
-			for (const key of keys) {
-				const descriptor = propertyDescriptors[<string>key];
+			// One property at a time. Object.getOwnPropertyDescriptors() first makes an object with the
+			// descriptors of all the properties, those with a symbol as key included, which took most of
+			// the time of this method, for each window.
+			for (const key of Object.getOwnPropertyNames(prototype)) {
+				const descriptor = <PropertyDescriptor>Object.getOwnPropertyDescriptor(prototype, key);
 				if (descriptor.get || descriptor.set) {
 					Object.defineProperty(this, key, {
 						...descriptor,

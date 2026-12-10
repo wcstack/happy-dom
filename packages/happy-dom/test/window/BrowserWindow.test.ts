@@ -271,6 +271,41 @@ describe('BrowserWindow', () => {
 
 			expect(consoleWarn.length).toBe(0);
 		});
+
+		it('Binds the methods and accessors the prototype has when the window is made.', () => {
+			// A window was made in beforeEach(). A method or an accessor replaced on the prototype since
+			// (a mock in a test, a polyfill) is the one a new window binds.
+			vi.spyOn(BrowserWindow.prototype, 'atob').mockImplementation(() => 'replaced');
+			vi.spyOn(BrowserWindow.prototype, 'devicePixelRatio', 'get').mockImplementation(() => 3);
+
+			const pageWindow = browser.newPage().mainFrame.window;
+			const { atob } = pageWindow;
+
+			expect(atob('aGVsbG8=')).toBe('replaced');
+			expect(Object.getOwnPropertyDescriptor(pageWindow, 'devicePixelRatio')!.get!()).toBe(3);
+
+			vi.restoreAllMocks();
+
+			const nextWindow = browser.newPage().mainFrame.window;
+
+			expect(nextWindow.atob('aGVsbG8=')).toBe('hello');
+			expect(nextWindow.devicePixelRatio).toBe(1);
+		});
+
+		it('Binds a method added to the prototype after other windows were made.', () => {
+			(<any>BrowserWindow.prototype).addedLater = function (): unknown {
+				return this;
+			};
+
+			try {
+				const pageWindow = browser.newPage().mainFrame.window;
+				const { addedLater } = <any>pageWindow;
+
+				expect(addedLater()).toBe(pageWindow);
+			} finally {
+				delete (<any>BrowserWindow.prototype).addedLater;
+			}
+		});
 	});
 
 	describe('get on{event}()', () => {
