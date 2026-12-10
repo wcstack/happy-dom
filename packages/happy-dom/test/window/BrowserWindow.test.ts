@@ -21,6 +21,7 @@ import type ErrorEvent from '../../src/event/events/ErrorEvent.js';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import VM from 'vm';
 import * as PropertySymbol from '../../src/PropertySymbol.js';
+import { VM_GLOBAL_PROPERTY_NAMES } from '../../src/window/VMGlobalPropertyScript.js';
 import Permissions from '../../src/permissions/Permissions.js';
 import Clipboard from '../../src/clipboard/Clipboard.js';
 import PackageVersion from '../../src/version.js';
@@ -358,6 +359,34 @@ describe('BrowserWindow', () => {
 			pageWindow[PropertySymbol.evaluateScript]('1');
 			expect(VM.isContext(pageWindow)).toBe(true);
 			expect(pageWindow.Intl).toBe(value);
+		});
+
+		it('Gives the window its own AbortController and AbortSignal from the start, in the place of the global properties of the context.', () => {
+			const pageWindow = browser.newPage().mainFrame.window;
+
+			for (const name of VM_GLOBAL_PROPERTY_NAMES) {
+				const descriptor = Object.getOwnPropertyDescriptor(pageWindow, name)!;
+				if (name === 'AbortController' || name === 'AbortSignal') {
+					// The classes WindowContextClassExtender gives the window: never an accessor.
+					expect(descriptor.get).toBe(undefined);
+					expect(descriptor.value.prototype[PropertySymbol.window]).toBe(pageWindow);
+				} else {
+					expect(typeof descriptor.get).toBe('function');
+				}
+			}
+
+			// The properties are in the order the script of the context assigns them.
+			expect(
+				Object.getOwnPropertyNames(pageWindow).filter((name) =>
+					VM_GLOBAL_PROPERTY_NAMES.includes(name)
+				)
+			).toEqual(VM_GLOBAL_PROPERTY_NAMES);
+			expect(VM.isContext(pageWindow)).toBe(false);
+
+			pageWindow[PropertySymbol.evaluateScript]('1');
+
+			expect(pageWindow.AbortController.prototype[PropertySymbol.window]).toBe(pageWindow);
+			expect(pageWindow.AbortSignal.prototype[PropertySymbol.window]).toBe(pageWindow);
 		});
 	});
 

@@ -430,6 +430,16 @@ function lazyGlobalProperty(name: string): PropertyDescriptor {
 }
 
 /**
+ * The global properties of the VM context under which a window has a class of its own, which
+ * WindowContextClassExtender gives it. A window has these as plain properties from the start (see the
+ * constructor).
+ */
+const VM_GLOBAL_PROPERTY_NAMES_OF_OWN_CLASSES: ReadonlySet<string> = new Set([
+	'AbortController',
+	'AbortSignal'
+]);
+
+/**
  * Browser window.
  *
  * Reference:
@@ -961,7 +971,14 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 		// does neither — a server rendering a page — does not pay for it (about two thirds of the cost
 		// of a window). Until then, each of those properties is an accessor that makes the context.
 		for (const name of VM_GLOBAL_PROPERTY_NAMES) {
-			Object.defineProperty(this, name, lazyGlobalProperty(name));
+			if (VM_GLOBAL_PROPERTY_NAMES_OF_OWN_CLASSES.has(name)) {
+				// extendClasses() gives the window its own class under this name, below. An accessor here
+				// would be replaced at once, and replacing a property of an object with this many
+				// properties is slow: the name only takes its place in the order of the properties.
+				(<any>this)[name] = undefined;
+			} else {
+				Object.defineProperty(this, name, lazyGlobalProperty(name));
+			}
 		}
 
 		WindowContextClassExtender.extendClasses(this);
