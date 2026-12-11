@@ -19,6 +19,7 @@ import XMLEncodeUtility from '../utilities/XMLEncodeUtility.js';
 import NodeTypeEnum from '../nodes/node/NodeTypeEnum.js';
 import NodeFactory from '../nodes/NodeFactory.js';
 import type Text from '../nodes/text/Text.js';
+import type HTMLTemplateElement from '../nodes/html-template-element/HTMLTemplateElement.js';
 
 /**
  * Markup RegExp.
@@ -66,6 +67,24 @@ const SPACE_REGEXP = /\s+/;
  * Space in the beginning of string RegExp.
  */
 const SPACE_IN_BEGINNING_REGEXP = /^\s+/;
+
+/**
+ * Tag names of the elements that don't decide what the content of a <template> is read as.
+ *
+ * @see https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-intemplate
+ */
+const TEMPLATE_CONTENT_NEUTRAL_TAG_NAMES = [
+	'base',
+	'basefont',
+	'bgsound',
+	'link',
+	'meta',
+	'noframes',
+	'script',
+	'style',
+	'template',
+	'title'
+];
 
 /**
  * Markup read state (which state the parser is in).
@@ -482,6 +501,15 @@ export default class HTMLParser {
 
 			previousCurrentNode = this.currentNode;
 
+			// The elements of a table are permitted in a <template>, where the first element decides which of them.
+			const permittedParentTagName =
+				config?.permittedParents && parentLowerTagName === 'template'
+					? this.getTemplateContentParentTagName(
+							<HTMLTemplateElement>this.currentNode,
+							lowerTagName
+						)
+					: parentLowerTagName;
+
 			// Some elements are not allowed to be nested (e.g. "<a><a></a></a>" is not allowed.).
 			// Therefore we need to auto-close tags with the same name matching the config, so that it become valid (e.g. "<a></a><a></a>").
 			if (
@@ -560,7 +588,7 @@ export default class HTMLParser {
 			} else if (
 				!this.isTemplateDocumentFragment &&
 				config?.permittedParents &&
-				!config.permittedParents.includes(parentLowerTagName!)
+				!config.permittedParents.includes(permittedParentTagName!)
 			) {
 				// <thead>, <tbody> and <tfoot> are only allowed as children of <table>.
 				// <tr> is only allowed as a child of <table>, <thead>, <tbody> and <tfoot>.
@@ -569,7 +597,7 @@ export default class HTMLParser {
 					!config.addPermittedParent ||
 					(HTMLElementConfig[config.addPermittedParent].permittedParents &&
 						!HTMLElementConfig[config.addPermittedParent].permittedParents!.includes(
-							parentLowerTagName!
+							permittedParentTagName!
 						)) ||
 					(HTMLElementConfig[config.addPermittedParent].permittedDescendants &&
 						!HTMLElementConfig[config.addPermittedParent].permittedDescendants!.includes(
@@ -822,6 +850,50 @@ export default class HTMLParser {
 			}
 		} else {
 			this.currentNode[PropertySymbol.appendChild](rawTextElement!, true);
+		}
+	}
+
+	/**
+	 * Returns the tag name of the element that the content of a <template> is read as the content of.
+	 *
+	 * The first element in a <template> decides it. A <tr> makes it the content of a <tbody> (e.g. "<template><tr><td></td></tr></template>"), and a <div> the content of the <template> itself, where the elements of a table are not permitted.
+	 *
+	 * @see https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-intemplate
+	 * @param template Template.
+	 * @param lowerTagName Tag name of the next element in lower case.
+	 * @returns Tag name in lower case.
+	 */
+	private getTemplateContentParentTagName(
+		template: HTMLTemplateElement,
+		lowerTagName: string
+	): string {
+		// The next element decides when none of the elements before it does.
+		let decidingTagName = lowerTagName;
+
+		// A <template> in the SVG namespace has no content, and its elements are not the elements of a table.
+		for (const element of template[PropertySymbol.content]?.[PropertySymbol.elementArray] ?? []) {
+			if (!TEMPLATE_CONTENT_NEUTRAL_TAG_NAMES.includes(element[PropertySymbol.localName]!)) {
+				decidingTagName = element[PropertySymbol.localName]!;
+				break;
+			}
+		}
+
+		switch (decidingTagName) {
+			case 'caption':
+			case 'colgroup':
+			case 'tbody':
+			case 'tfoot':
+			case 'thead':
+				return 'table';
+			case 'col':
+				return 'colgroup';
+			case 'tr':
+				return 'tbody';
+			case 'td':
+			case 'th':
+				return 'tr';
+			default:
+				return 'template';
 		}
 	}
 

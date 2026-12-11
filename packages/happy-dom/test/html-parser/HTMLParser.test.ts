@@ -1952,6 +1952,259 @@ describe('HTMLParser', () => {
 			);
 		});
 
+		it('Keeps a <template> where it is inside a table for #2624', () => {
+			for (const html of [
+				'<table><template><tr><td>Test</td></tr></template></table>',
+				'<table><thead><template><tr><th>Test</th></tr></template></thead></table>',
+				'<table><tbody><template><tr><td>Test</td></tr></template></tbody></table>',
+				'<table><tfoot><template><tr><td>Test</td></tr></template></tfoot></table>',
+				'<table><tbody><tr><template><td>Test</td></template></tr></tbody></table>',
+				'<table><colgroup><template><col></template></colgroup></table>'
+			]) {
+				const result = new HTMLParser(window).parse(html);
+
+				expect(new HTMLSerializer().serializeToString(result)).toBe(html);
+			}
+		});
+
+		it('Adds the elements of a table to the content of a <template> for #2624', () => {
+			const result = new HTMLParser(window).parse(
+				'<table><tbody><template><tr><td>Test</td></tr></template></tbody></table>'
+			);
+			const tbody = (<HTMLElement>result.childNodes[0]).children[0];
+			const template = <HTMLTemplateElement>tbody.children[0];
+
+			expect(result.childNodes.length).toBe(1);
+			expect(tbody.tagName).toBe('TBODY');
+			expect(tbody.childNodes.length).toBe(1);
+			expect(template.tagName).toBe('TEMPLATE');
+			expect(template.childNodes.length).toBe(0);
+			expect(template.content.childNodes.length).toBe(1);
+			expect(template.content.children[0].tagName).toBe('TR');
+			expect(template.content.children[0].childNodes.length).toBe(1);
+			expect(template.content.children[0].children[0].tagName).toBe('TD');
+			expect(template.content.children[0].children[0].textContent).toBe('Test');
+		});
+
+		it('Adds <tbody> for a <tr> that comes after a <template> in a <table>', () => {
+			const result = new HTMLParser(window).parse(
+				'<table><template><tr><td>Test 1</td></tr></template><tr><td>Test 2</td></tr></table>'
+			);
+
+			expect(new HTMLSerializer().serializeToString(result)).toBe(
+				'<table><template><tr><td>Test 1</td></tr></template><tbody><tr><td>Test 2</td></tr></tbody></table>'
+			);
+		});
+
+		it('Keeps a <template> that comes after a <tr> in the <tbody> that was added for the <tr>', () => {
+			const result = new HTMLParser(window).parse(
+				'<table><tr><td>Test 1</td></tr><template><tr><td>Test 2</td></tr></template></table>'
+			);
+
+			expect(new HTMLSerializer().serializeToString(result)).toBe(
+				'<table><tbody><tr><td>Test 1</td></tr><template><tr><td>Test 2</td></tr></template></tbody></table>'
+			);
+		});
+
+		it('Handles a <template> inside a <template> inside a table for #2624', () => {
+			const html =
+				'<table><tbody><template data-for="rows"><tr><template data-for="cells"><td>Test</td></template></tr></template></tbody></table>';
+			const result = new HTMLParser(window).parse(html);
+
+			expect(new HTMLSerializer().serializeToString(result)).toBe(html);
+		});
+
+		it('Keeps a <template> where it is when the root node is an element of a table for #2624', () => {
+			for (const [tagName, html] of [
+				['table', '<template><tr><td>Test</td></tr></template>'],
+				['thead', '<template><tr><th>Test</th></tr></template>'],
+				['tbody', '<template><tr><td>Test</td></tr></template>'],
+				['tfoot', '<template><tr><td>Test</td></tr></template>'],
+				['tr', '<template><td>Test</td></template>'],
+				['colgroup', '<template><col></template>']
+			]) {
+				const result = new HTMLParser(window).parse(html, document.createElement(tagName));
+
+				expect(new HTMLSerializer().serializeToString(result)).toBe(
+					`<${tagName}>${html}</${tagName}>`
+				);
+			}
+		});
+
+		it('Keeps a <template> where it is inside a table when parsing a document for #2624', () => {
+			const result = <Document>(
+				new HTMLParser(window).parse(
+					'<!DOCTYPE html><html><head><title>Title</title><template><tr><td>Test 1</td></tr></template></head><body><table><tbody><template><tr><td>Test 2</td></tr></template></tbody></table></body></html>',
+					document.implementation.createHTMLDocument()
+				)
+			);
+
+			expect(result.documentElement.outerHTML).toBe(
+				'<html><head><title>Title</title><template><tr><td>Test 1</td></tr></template></head><body><table><tbody><template><tr><td>Test 2</td></tr></template></tbody></table></body></html>'
+			);
+		});
+
+		it('Handles the elements of a table inside a <template> for #2624', () => {
+			for (const html of [
+				'<template><tr><td>Test 1</td></tr><tr><td>Test 2</td></tr></template>',
+				'<template><td>Test 1</td><th>Test 2</th></template>',
+				'<template><th>Test 1</th><td>Test 2</td></template>',
+				'<template><col><col></template>',
+				'<template><caption>Test</caption></template>',
+				'<template><colgroup><col></colgroup></template>',
+				'<template><thead><tr><th>Test</th></tr></thead></template>',
+				'<template><tbody><tr><td>Test</td></tr></tbody></template>',
+				'<template><tfoot><tr><td>Test</td></tr></tfoot></template>',
+				'<template><thead><tr><th>Test 1</th></tr></thead><tbody><tr><td>Test 2</td></tr></tbody><tfoot><tr><td>Test 3</td></tr></tfoot><caption>Test 4</caption><colgroup><col></colgroup></template>',
+				'<template>\n<tr>\n<td>Test</td>\n</tr>\n</template>',
+				'<ul><li><template><tr><td>Test</td></tr></template></li></ul>'
+			]) {
+				const result = new HTMLParser(window).parse(html);
+
+				expect(new HTMLSerializer().serializeToString(result)).toBe(html);
+			}
+		});
+
+		it('Lets the first element in a <template> decide which elements of a table that are permitted in it', () => {
+			for (const [html, expected] of [
+				// A <tr> makes it the content of a <tbody>.
+				[
+					'<template><tr><td>Test 1</td></tr><caption>Test 2</caption></template>',
+					'<template><tr><td>Test 1</td></tr>Test 2</template>'
+				],
+				[
+					'<template><tr><td>Test 1</td></tr><tbody><tr><td>Test 2</td></tr></tbody></template>',
+					'<template><tr><td>Test 1</td></tr><tr><td>Test 2</td></tr></template>'
+				],
+				[
+					'<template><tr><td>Test</td></tr><col></template>',
+					'<template><tr><td>Test</td></tr></template>'
+				],
+				[
+					'<template><tr><td>Test 1</td></tr><div>Test 2</div><tr><td>Test 3</td></tr></template>',
+					'<template><tr><td>Test 1</td></tr><div>Test 2</div><tr><td>Test 3</td></tr></template>'
+				],
+				// A <td> or a <th> makes it the content of a <tr>.
+				[
+					'<template><td>Test 1</td><tr><td>Test 2</td></tr></template>',
+					'<template><td>Test 1</td><td>Test 2</td></template>'
+				],
+				[
+					'<template><th>Test 1</th><tr><td>Test 2</td></tr></template>',
+					'<template><th>Test 1</th><td>Test 2</td></template>'
+				],
+				[
+					'<template><td>Test 1</td><caption>Test 2</caption></template>',
+					'<template><td>Test 1</td>Test 2</template>'
+				],
+				['<template><td>Test</td><col></template>', '<template><td>Test</td></template>'],
+				// A <caption>, a <colgroup>, a <tbody>, a <tfoot> or a <thead> makes it the content of a <table>.
+				[
+					'<template><caption>Test 1</caption><tr><td>Test 2</td></tr></template>',
+					'<template><caption>Test 1</caption><tbody><tr><td>Test 2</td></tr></tbody></template>'
+				],
+				[
+					'<template><colgroup><col></colgroup><tr><td>Test</td></tr></template>',
+					'<template><colgroup><col></colgroup><tbody><tr><td>Test</td></tr></tbody></template>'
+				],
+				[
+					'<template><tbody></tbody><tr><td>Test</td></tr></template>',
+					'<template><tbody></tbody><tbody><tr><td>Test</td></tr></tbody></template>'
+				],
+				[
+					'<template><tfoot></tfoot><tr><td>Test</td></tr></template>',
+					'<template><tfoot></tfoot><tbody><tr><td>Test</td></tr></tbody></template>'
+				],
+				[
+					'<template><thead></thead><tr><td>Test</td></tr></template>',
+					'<template><thead></thead><tbody><tr><td>Test</td></tr></tbody></template>'
+				],
+				// A <col> makes it the content of a <colgroup>.
+				['<template><col><tr></tr></template>', '<template><col></template>'],
+				// Any other element makes it content in which the elements of a table are not permitted.
+				[
+					'<template><div>Test 1</div><tr><td>Test 2</td></tr></template>',
+					'<template><div>Test 1</div>Test 2</template>'
+				],
+				[
+					'<template><div>Test 1</div><td>Test 2</td></template>',
+					'<template><div>Test 1</div>Test 2</template>'
+				],
+				[
+					'<template><div>Test 1</div><caption>Test 2</caption></template>',
+					'<template><div>Test 1</div>Test 2</template>'
+				],
+				[
+					'<template><div>Test 1</div><tbody><tr><td>Test 2</td></tr></tbody></template>',
+					'<template><div>Test 1</div>Test 2</template>'
+				],
+				['<template><div>Test</div><col></template>', '<template><div>Test</div></template>'],
+				[
+					'<table><tbody><template><div>Test 1</div><tr><td>Test 2</td></tr></template></tbody></table>',
+					'<table><tbody><template><div>Test 1</div>Test 2</template></tbody></table>'
+				]
+			]) {
+				const result = new HTMLParser(window).parse(html);
+
+				expect(new HTMLSerializer().serializeToString(result)).toBe(expected);
+			}
+		});
+
+		it('Lets text, comments and elements such as <script> and <style> decide nothing in a <template>', () => {
+			for (const html of [
+				'<template>Text<tr><td>Test</td></tr></template>',
+				'<template><!-- Comment --><tr><td>Test</td></tr></template>',
+				'<template><base href="/"><tr><td>Test</td></tr></template>',
+				'<template><basefont></basefont><tr><td>Test</td></tr></template>',
+				'<template><bgsound></bgsound><tr><td>Test</td></tr></template>',
+				'<template><link rel="stylesheet"><tr><td>Test</td></tr></template>',
+				'<template><meta name="test"><tr><td>Test</td></tr></template>',
+				'<template><noframes></noframes><tr><td>Test</td></tr></template>',
+				'<template><script>var test;</script><tr><td>Test</td></tr></template>',
+				'<template><style>td {}</style><td>Test</td></template>',
+				'<template><template><td>Test 1</td></template><tr><td>Test 2</td></tr></template>',
+				'<template><title>Title</title><tr><td>Test</td></tr></template>'
+			]) {
+				const result = new HTMLParser(window).parse(html);
+
+				expect(new HTMLSerializer().serializeToString(result)).toBe(html);
+			}
+		});
+
+		it('Keeps elements named as the elements of a table in a <template> in the SVG namespace, which has no content', () => {
+			const result = new HTMLParser(window).parse(
+				'<svg><template><circle></circle><tr><td>Test</td></tr></template></svg>'
+			);
+			const template = (<HTMLElement>result.childNodes[0]).children[0];
+
+			expect(template.localName).toBe('template');
+			expect(template.namespaceURI).toBe(NamespaceURI.svg);
+			expect(template.children.length).toBe(2);
+			expect(template.children[0].localName).toBe('circle');
+			expect(template.children[1].localName).toBe('tr');
+			expect(template.children[1].namespaceURI).toBe(NamespaceURI.svg);
+			expect(template.children[1].children.length).toBe(1);
+			expect(template.children[1].children[0].localName).toBe('td');
+			expect(template.children[1].children[0].textContent).toBe('Test');
+		});
+
+		it('Only permits the elements of a table as children of a <template>', () => {
+			for (const [html, expected] of [
+				[
+					'<template><div><tr><td>Test</td></tr></div></template>',
+					'<template><div>Test</div></template>'
+				],
+				[
+					'<template><table><tr><td>Test</td></tr></table></template>',
+					'<template><table><tbody><tr><td>Test</td></tr></tbody></table></template>'
+				]
+			]) {
+				const result = new HTMLParser(window).parse(html);
+
+				expect(new HTMLSerializer().serializeToString(result)).toBe(expected);
+			}
+		});
+
 		it('Handles HTML used for TreeWalker test', () => {
 			const result = <Document>(
 				new HTMLParser(window).parse(TreeWalkerHTML, document.implementation.createHTMLDocument())

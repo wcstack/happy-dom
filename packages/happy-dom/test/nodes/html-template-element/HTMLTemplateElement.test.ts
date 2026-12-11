@@ -50,6 +50,19 @@ describe('HTMLTemplateElement', () => {
 	});
 
 	describe('set innerHTML()', () => {
+		it('Keeps a <template> where it is inside a table for #2624', () => {
+			const html = '<table><tbody><template><tr><td>Test</td></tr></template></tbody></table>';
+
+			element.innerHTML = html;
+
+			const template = <HTMLTemplateElement>element.content.querySelector('tbody')!.children[0];
+
+			expect(element.innerHTML).toBe(html);
+			expect(template.tagName).toBe('TEMPLATE');
+			expect(template.content.children.length).toBe(1);
+			expect(template.content.children[0].tagName).toBe('TR');
+		});
+
 		it('Serializes the HTML into nodes and appends them to the "content" node.', () => {
 			expect(element.content.childNodes.length).toBe(0);
 			expect(element.innerHTML).toBe('');
