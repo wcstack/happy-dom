@@ -1,6 +1,6 @@
 # @wcstack/happy-dom
 
-[happy-dom](https://github.com/capricorn86/happy-dom) with five performance fixes, for server-side rendering with [@wcstack/server](https://github.com/wcstack/wcstack/tree/main/packages/server).
+[happy-dom](https://github.com/capricorn86/happy-dom) with performance fixes, for server-side rendering with [@wcstack/server](https://github.com/wcstack/wcstack/tree/main/packages/server).
 
 This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the fixes below. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
 
@@ -26,9 +26,10 @@ The versions are prereleases in semver's terms (`21.0.4-wcs.1` sorts before `21.
 | A child's position is looked up near the last one found instead of from the first child | walking 30,000 children with `nextSibling`: 127 ms; removing them from the last one: 359 ms | 2.0 ms; 49 ms |
 | The query cache of a node and the listener maps of an event target are allocated on first use | a text node: 2,513 bytes; an `<li>` with two attributes: 9,059 bytes | 329 bytes; 2,507 bytes |
 | An inserted `DocumentFragment` is emptied in one step instead of one child at a time | inserting a fragment of 30,000 rows: 3.2 to 3.8 s (with the fixes above) | 0.56 to 0.75 s |
-| A window's V8 context is created when it is needed instead of in the constructor | `new Window({ url })`: 0.56 ms | 0.20 ms |
+| A window's V8 context is created when it is needed instead of in the constructor | `new Window({ url })`: 1.19 ms | 0.36 ms |
+| A window is given its methods, its accessors and its own classes with less work, and its `Permissions` no longer creates a `TypeError` that it never threw | `new Window({ url })` with the fix above: 0.36 ms | 0.20 ms |
 
-Rendering with @wcstack/server, measured in one process against happy-dom 21.0.4: a list of 10,000 rows renders 10 times as fast (6,265 → 626 ms), a list of 1,000 rows 2.3 times, the server's example app with 1,000 users 2.0 times, and a minimal page 1.3 times. On the 23 pages and sizes measured, the HTML was byte for byte the same.
+Rendering with @wcstack/server, measured against happy-dom 21.0.4 with the two alternating in one process: a list of 10,000 rows renders about 10 times as fast, a list of 1,000 rows 1.9 times, the server's example app 1.9 times with 1,000 users and 1.35 times with 10, and a minimal page 1.6 times. The server and @wcstack/state had the cleanup fixes of [wcstack/wcstack#854](https://github.com/wcstack/wcstack/pull/854); without them, each render leaves more on the heap with happy-dom 21.0.4 than with this package, and the difference is larger (a list of 1,000 rows 2.2 times). On the 23 pages and sizes measured, the HTML was byte for byte the same.
 
 What a page can observe:
 
@@ -42,7 +43,7 @@ CI also renders wcstack's benchmark pages (`wcstack/bench/`) with @wcstack/serve
 ## Upstream
 
 - [capricorn86/happy-dom#2047](https://github.com/capricorn86/happy-dom/pull/2047) makes a change like the first fix, and [capricorn86/happy-dom#2271](https://github.com/capricorn86/happy-dom/pull/2271) one like the third.
-- The other three are to be reported upstream.
+- The others are to be reported upstream. One of them is a bug: the constructor of `Permissions` creates a `TypeError` that it does not throw, for every window.
 
 ## Repository
 
