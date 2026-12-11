@@ -57,7 +57,7 @@ if (manifest.name !== UPSTREAM.package) {
 
 manifest.name = '@wcstack/happy-dom';
 manifest.version = version;
-manifest.description = `happy-dom ${UPSTREAM.version} with the performance fixes of wcstack. ${manifest.description}`;
+manifest.description = `happy-dom ${UPSTREAM.version} with the fixes of wcstack. ${manifest.description}`;
 manifest.homepage = `${REPOSITORY}/blob/wcs/v${UPSTREAM.version}/wcstack/README.md`;
 // npm's Trusted Publishing requires the URL to match the repository that publishes.
 manifest.repository = {

@@ -83,9 +83,7 @@ jobs:
           npm ci
           npm install --no-save "happy-dom@file:$package" "@wcstack/happy-dom@file:$package"
           npm test
-          # The test with selectedIndex fails with happy-dom 21.0.4 too: a <select> parsed with
-          # <option selected> reports the wrong selectedIndex.
-          npx vitest run --config vitest.e2e.config.ts -t '^(?!.*selectedIndex)'
+          npx vitest run --config vitest.e2e.config.ts
 
       - name: Test @wcstack/state
         working-directory: wcstack/packages/state
