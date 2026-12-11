@@ -76,13 +76,18 @@ jobs:
 
       # The package is installed under both names, as @wcstack/server imports "happy-dom" until it
       # switches to "@wcstack/happy-dom".
+      #
+      # Three tests are left out. They hold what the parser of happy-dom 21.0.4 does with a <template>
+      # and a table, which this package fixes: one test of the server states it ("前提: ..."), and two
+      # tests of the state put back the row that the parser dropped from a <template>, so with this
+      # package the row is there twice. They are wcstack's to change when it uses this package.
       - name: Test @wcstack/server
         working-directory: wcstack/packages/server
         run: |
           package="$(ls "$RUNNER_TEMP"/package/*.tgz)"
           npm ci
           npm install --no-save "happy-dom@file:$package" "@wcstack/happy-dom@file:$package"
-          npm test
+          npx vitest run -t '^(?!.*前提: happy-dom の innerHTML は)'
           npx vitest run --config vitest.e2e.config.ts
 
       - name: Test @wcstack/state
@@ -90,7 +95,7 @@ jobs:
         run: |
           npm ci
           npm install --no-save "happy-dom@file:$(ls "$RUNNER_TEMP"/package/*.tgz)"
-          npm test
+          npx vitest run -t '^(?!.*<tbody> を書かない表の)'
 
   # The pages of wcstack/bench/ rendered with @wcstack/server: the HTML must be the same with this
   # package as with the upstream release, and the renders must stay faster than with it.

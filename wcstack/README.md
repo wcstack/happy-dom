@@ -1,15 +1,15 @@
 # @wcstack/happy-dom
 
-[happy-dom](https://github.com/capricorn86/happy-dom) with performance fixes and a fix of `<select>`, for server-side rendering with [@wcstack/server](https://github.com/wcstack/wcstack/tree/main/packages/server).
+[happy-dom](https://github.com/capricorn86/happy-dom) with performance fixes, a fix of `<select>` and a fix of `<template>` in a table, for server-side rendering with [@wcstack/server](https://github.com/wcstack/wcstack/tree/main/packages/server).
 
-This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, and `21.0.4-wcs.2` adds the fix of `<select>`. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
+This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, `21.0.4-wcs.2` adds the fix of `<select>`, and `21.0.4-wcs.3` the fix of `<template>` in a table. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
 
 The patches are meant to go upstream. The fork drops each one that upstream takes, and ends when upstream has them all.
 
 ## Installing
 
 ```bash
-npm install @wcstack/happy-dom@21.0.4-wcs.2
+npm install @wcstack/happy-dom@21.0.4-wcs.3
 ```
 
 ```js
@@ -56,15 +56,35 @@ Chromium, Firefox and WebKit agree with each other on 120 cases of parsing, copy
 
 The fix changes what a script reads from a `<select>`, not the HTML that @wcstack/server renders: the 23 pages above and 24 more pages with a `<select>` come out the same as with happy-dom 21.0.4.
 
+### `<template>` in a table (from `21.0.4-wcs.3`)
+
+The parser leaves a `<template>` where it is written in a table, and keeps the rows and cells that are written in a `<template>`, as browsers do.
+
+| Case | happy-dom 21.0.4 | This package |
+| --- | --- | --- |
+| `<table><tbody><template><tr><td>x</td></tr></template></tbody></table>` is parsed | the template is moved in front of the table and is empty, and its row is a row of the table: `<template></template><table><tbody><tr><td>x</td></tr></tbody></table>` | as it is written: the template is in the `<tbody>`, and the row is in its content |
+| A `<template>` in `<table>`, `<thead>`, `<tfoot>`, `<tr>` or `<colgroup>` is parsed | the same: it is moved in front of the table and is empty | as it is written |
+| `<div><template><tr><td>x</td></tr></template></div>` is parsed | the row and the cell are dropped: `<template>x</template>` | as it is written |
+| `<template><div>a</div><tr><td>b</td></tr></template>` is parsed | `<template><div>a</div>b</template>` | the same, as in browsers: after a `<div>`, a row is not read in a template |
+
+The first element in a `<template>` decides what the rest of it is read as, as in the HTML standard: after a `<tr>` it is the content of a `<tbody>`, after a `<td>` or a `<th>` that of a `<tr>`, after a `<col>` that of a `<colgroup>`, and after a `<caption>`, a `<colgroup>`, a `<thead>`, a `<tbody>` or a `<tfoot>` that of a `<table>`, where a `<tr>` gets its `<tbody>`. After any other element, the elements of a table are dropped, as they were. Text, comments, and elements such as `<script>`, `<style>`, `<link>`, `<meta>` and `<template>` decide nothing.
+
+Chromium, Firefox and WebKit agree with each other on 199 of 205 cases: a `<template>` in a table, the elements of a table in a `<template>`, and the markup next to them that this fix must leave alone. This package gives the answer of a browser in 161 of the 205, happy-dom 21.0.4 in 42, and all of those 42 are among the 161. The other 44 are outside this fix: a `<script>` or a `<style>` in a table is still moved in front of it, with its text left in the table; a `<div>`, a `<form>` or text in a table is still not put where browsers put it; a cell without its row and a `<col>` without its `<colgroup>` are dropped in a `<template>`, where browsers add the row and the group; and the `innerHTML` of a `<template>` still reads rows and cells at any depth, so a `<table><tr>` in it gets no `<tbody>`.
+
+@wcstack/server renders the 23 pages above to the same HTML as before: it takes each `<template>` of a table out of a page before happy-dom parses it, and puts it back afterwards (`setInnerHTML`). On this package it does not have to. With that step replaced by a plain `innerHTML`, the 23 pages come out the same, and the server's tests pass but for one. What the step does not reach is now parsed as in browsers, and the HTML of such a page changes: a `<template>` in a table without its end tag is rendered (its rows were left in the table as they are written), and in HTML that a page sets through an `html:` or `innerHTML:` binding, a row in a `<template>` stays there (it became a row of the table).
+
+That one test, and two tests of @wcstack/state, hold what the parser of happy-dom 21.0.4 does: one states that a `<template>` is moved out of a `<tbody>`, and two put back the row that it dropped from a `<template>`, so the row is there twice. They are wcstack's to change when it uses this package, and CI leaves them out until then.
+
 ### The package
 
 The package also carries the public suffix list that happy-dom 21.0.4 was published with: upstream's release regenerates it, and the file at the `v21.0.4` tag lacks two entries. Before a release, CI compares the package with happy-dom 21.0.4 on npm file by file. Only the files these patches change may differ, plus the version file and the package's name, version, description, links and README.
 
-CI also renders wcstack's benchmark pages (`wcstack/bench/`) with @wcstack/server on both: the HTML must be byte for byte the same, and the renders must stay faster than with happy-dom 21.0.4, alternating between the two in one process. It runs the tests of @wcstack/server and @wcstack/state on the package as well.
+CI also renders wcstack's benchmark pages (`wcstack/bench/`) with @wcstack/server on both: the HTML must be byte for byte the same, and the renders must stay faster than with happy-dom 21.0.4, alternating between the two in one process. It runs the tests of @wcstack/server and @wcstack/state on the package as well, but for the three tests named above.
 
 ## Upstream
 
 - [capricorn86/happy-dom#2047](https://github.com/capricorn86/happy-dom/pull/2047) makes a change like the first fix, and [capricorn86/happy-dom#2271](https://github.com/capricorn86/happy-dom/pull/2271) one like the third.
+- The fix of `<template>` in a table answers [capricorn86/happy-dom#2624](https://github.com/capricorn86/happy-dom/issues/2624), but for the `<script>` and the `<style>` in a table that the issue also names.
 - The others are to be reported upstream. Two of them are bugs: the constructor of `Permissions` creates a `TypeError` that it does not throw, for every window, and a `<select>` has the wrong option selected in the cases above.
 
 ## Repository
