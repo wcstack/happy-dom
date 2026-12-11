@@ -36,7 +36,6 @@ export default class HTMLSelectElement extends HTMLElement {
 	public [PropertySymbol.validity] = new ValidityState(this);
 	public [PropertySymbol.options]: HTMLOptionsCollection | null = null;
 	public [PropertySymbol.selectedOptions]: HTMLCollection<HTMLOptionElement> | null = null;
-	public [PropertySymbol.selectedIndex]: number = -1;
 	public [PropertySymbol.proxy]: HTMLSelectElement;
 
 	/**
@@ -419,14 +418,11 @@ export default class HTMLSelectElement extends HTMLElement {
 	public set value(value: string) {
 		const options = QuerySelector.querySelectorAll(this, 'option')[PropertySymbol.items];
 
-		this[PropertySymbol.selectedIndex] = -1;
-
 		for (let i = 0, max = options.length; i < max; i++) {
 			const option = <HTMLOptionElement>options[i];
 			if (option.value === value) {
 				option[PropertySymbol.selectedness] = true;
 				option[PropertySymbol.dirtyness] = true;
-				this[PropertySymbol.selectedIndex] = i;
 			} else {
 				option[PropertySymbol.selectedness] = false;
 			}
@@ -434,16 +430,24 @@ export default class HTMLSelectElement extends HTMLElement {
 	}
 
 	/**
-	 * Returns value.
+	 * Returns the index of the first option element in the list of options in tree order that has its selectedness set to true.
 	 *
-	 * @returns Value.
+	 * @returns Selected index, or -1 if no option is selected.
 	 */
 	public get selectedIndex(): number {
-		return this[PropertySymbol.selectedIndex];
+		const options = QuerySelector.querySelectorAll(this, 'option')[PropertySymbol.items];
+
+		for (let i = 0, max = options.length; i < max; i++) {
+			if ((<HTMLOptionElement>options[i])[PropertySymbol.selectedness]) {
+				return i;
+			}
+		}
+
+		return -1;
 	}
 
 	/**
-	 * Sets value.
+	 * Sets selected index.
 	 *
 	 * @param selectedIndex Selected index.
 	 */
@@ -456,8 +460,6 @@ export default class HTMLSelectElement extends HTMLElement {
 
 		const options = QuerySelector.querySelectorAll(this, 'option')[PropertySymbol.items];
 
-		this[PropertySymbol.selectedIndex] = -1;
-
 		if (typeof selectedIndex === 'number' && !isNaN(selectedIndex)) {
 			for (let i = 0, max = options.length; i < max; i++) {
 				(<HTMLOptionElement>options[i])[PropertySymbol.selectedness] = false;
@@ -467,7 +469,6 @@ export default class HTMLSelectElement extends HTMLElement {
 			if (selectedOption) {
 				selectedOption[PropertySymbol.selectedness] = true;
 				selectedOption[PropertySymbol.dirtyness] = true;
-				this[PropertySymbol.selectedIndex] = selectedIndex;
 			}
 		}
 	}
@@ -690,74 +691,134 @@ export default class HTMLSelectElement extends HTMLElement {
 	}
 
 	/**
-	 * Updates option item.
+	 * @override
+	 */
+	public override [PropertySymbol.cloneNode](deep = false): HTMLSelectElement {
+		const clone = <HTMLSelectElement>super[PropertySymbol.cloneNode](deep);
+
+		if (deep) {
+			// Node[PropertySymbol.cloneNode]() puts the copies of the child nodes in place without connecting them.
+			// The copies of the options are added to the list of options of the copy here instead.
+			const options: HTMLOptionElement[] = [];
+
+			this.#addClonedOptions(clone, clone, options);
+
+			// The copy has the same "multiple" and "size" attributes as this select element.
+			if (!this.hasAttributeNS(null, 'multiple')) {
+				this.#setSelectedness(options);
+			}
+		}
+
+		return clone;
+	}
+
+	/**
+	 * Sets the selectedness of the options, when the list of options has changed or an option asks for it.
 	 *
 	 * Based on:
 	 * https://github.com/jsdom/jsdom/blob/master/lib/jsdom/living/nodes/HTMLSelectElement-impl.js
 	 *
-	 * @see https://html.spec.whatwg.org/multipage/form-elements.html#selectedness-setting-algorithm
-	 * @param [selectedOption] Selected option.
+	 * @see https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element
+	 * @param [selectedOption] Option that has had its selectedness set to true, or that has been added to the list of options with its selectedness set to true.
 	 */
 	public [PropertySymbol.updateSelectedness](selectedOption?: HTMLOptionElement | null): void {
-		const isMultiple = this.hasAttribute('multiple');
-		const options = QuerySelector.querySelectorAll(this, 'option')[PropertySymbol.items];
-		const selected: HTMLOptionElement[] = [];
+		// More than one option can be selected when the "multiple" attribute is present.
+		if (this.hasAttributeNS(null, 'multiple')) {
+			return;
+		}
 
+		// Options that are added along with an ancestor are in the tree before they are in the list of options.
+		// Each of them is added when it is connected, in tree order.
+		const selectNode = this[PropertySymbol.proxy];
+		const options: HTMLOptionElement[] = [];
+
+		for (const option of QuerySelector.querySelectorAll(this, 'option')[PropertySymbol.items]) {
+			if (option[PropertySymbol.selectNode] === selectNode) {
+				options.push(<HTMLOptionElement>option);
+			}
+		}
+
+		// The option that is selected now takes the selectedness from all the other options.
 		if (selectedOption) {
-			this[PropertySymbol.selectedIndex] = -1;
+			for (let i = 0, max = options.length; i < max; i++) {
+				if (options[i] !== selectedOption) {
+					options[i][PropertySymbol.selectedness] = false;
+				}
+			}
+			return;
 		}
 
-		if (!isMultiple) {
-			for (let i = 0, max = options.length; i < max; i++) {
-				const option = <HTMLOptionElement>options[i];
+		this.#setSelectedness(options);
+	}
 
-				if (selectedOption) {
-					option[PropertySymbol.selectedness] = option === selectedOption;
+	/**
+	 * Runs the selectedness setting algorithm of a select element without the "multiple" attribute.
+	 *
+	 * @see https://html.spec.whatwg.org/multipage/form-elements.html#selectedness-setting-algorithm
+	 * @param options List of options.
+	 */
+	#setSelectedness(options: HTMLOptionElement[]): void {
+		// Of the options that are selected, only the last one in tree order stays selected.
+		let lastSelected: HTMLOptionElement | null = null;
 
-					if (option === selectedOption) {
-						this[PropertySymbol.selectedIndex] = i;
-					}
+		for (let i = 0, max = options.length; i < max; i++) {
+			if (options[i][PropertySymbol.selectedness]) {
+				if (lastSelected) {
+					lastSelected[PropertySymbol.selectedness] = false;
 				}
-
-				if (option[PropertySymbol.selectedness]) {
-					selected.push(option);
-				}
+				lastSelected = options[i];
 			}
 		}
 
-		const size = this.#getDisplaySize();
+		// When no option is selected and the display size is 1, the first option that is not disabled is selected.
+		if (lastSelected || this.#getDisplaySize() !== 1) {
+			return;
+		}
 
-		if (size === 1 && !selected.length) {
-			this[PropertySymbol.selectedIndex] = -1;
-			for (let i = 0, max = options.length; i < max; i++) {
-				const option = <HTMLOptionElement>options[i];
-				const parentNode = <HTMLElement>option[PropertySymbol.parentNode];
-				let disabled = option.hasAttributeNS(null, 'disabled');
+		for (let i = 0, max = options.length; i < max; i++) {
+			const option = options[i];
+			const parentNode = <HTMLElement>option[PropertySymbol.parentNode];
+			let disabled = option.hasAttributeNS(null, 'disabled');
 
-				if (
-					parentNode &&
-					parentNode[PropertySymbol.nodeType] === NodeTypeEnum.elementNode &&
-					parentNode[PropertySymbol.tagName] === 'OPTGROUP' &&
-					parentNode.hasAttributeNS(null, 'disabled')
-				) {
-					disabled = true;
-				}
-
-				if (!disabled) {
-					option[PropertySymbol.selectedness] = true;
-					this[PropertySymbol.selectedIndex] = i;
-					break;
-				}
+			if (
+				parentNode &&
+				parentNode[PropertySymbol.nodeType] === NodeTypeEnum.elementNode &&
+				parentNode[PropertySymbol.tagName] === 'OPTGROUP' &&
+				parentNode.hasAttributeNS(null, 'disabled')
+			) {
+				disabled = true;
 			}
-		} else if (selected.length >= 2) {
-			this[PropertySymbol.selectedIndex] = -1;
 
-			for (let i = 0, max = options.length; i < max; i++) {
-				(<HTMLOptionElement>options[i])[PropertySymbol.selectedness] = i === selected.length - 1;
+			if (!disabled) {
+				option[PropertySymbol.selectedness] = true;
+				return;
+			}
+		}
+	}
 
-				if (i === selected.length - 1) {
-					this[PropertySymbol.selectedIndex] = i;
+	/**
+	 * Sets the select element of the descendants of a node of a clone, as when they are connected to it, and collects the options.
+	 *
+	 * @param node Node.
+	 * @param selectNode Select element.
+	 * @param options List of options, in tree order.
+	 */
+	#addClonedOptions(node: Node, selectNode: HTMLSelectElement, options: HTMLOptionElement[]): void {
+		const childNodes = node[PropertySymbol.nodeArray];
+
+		for (let i = 0, max = childNodes.length; i < max; i++) {
+			const childNode = childNodes[i];
+			const tagName = (<Element>childNode)[PropertySymbol.tagName];
+
+			if (tagName !== 'SELECT') {
+				childNode[PropertySymbol.selectNode] = selectNode;
+
+				// The same elements as the selector "option" matches.
+				if (tagName && tagName.toUpperCase() === 'OPTION') {
+					options.push(<HTMLOptionElement>childNode);
 				}
+
+				this.#addClonedOptions(childNode, selectNode, options);
 			}
 		}
 	}

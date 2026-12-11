@@ -2,6 +2,8 @@ import Window from '../../../src/window/Window.js';
 import type Document from '../../../src/nodes/document/Document.js';
 import type HTMLSelectElement from '../../../src/nodes/html-select-element/HTMLSelectElement.js';
 import type HTMLOptionElement from '../../../src/nodes/html-option-element/HTMLOptionElement.js';
+import type HTMLElement from '../../../src/nodes/html-element/HTMLElement.js';
+import type HTMLTemplateElement from '../../../src/nodes/html-template-element/HTMLTemplateElement.js';
 import ValidityState from '../../../src/validity-state/ValidityState.js';
 import Event from '../../../src/event/Event.js';
 import { beforeEach, describe, it, expect } from 'vitest';
@@ -209,6 +211,106 @@ describe('HTMLSelectElement', () => {
 			option2.removeAttribute('selected');
 
 			expect(element.selectedIndex).toBe(0);
+		});
+
+		it('Returns the index of the option that has the "selected" attribute in parsed HTML.', () => {
+			const div = document.createElement('div');
+
+			div.innerHTML =
+				'<select><option>A</option><option>B</option><option selected>C</option></select>';
+
+			const select = <HTMLSelectElement>div.querySelector('select');
+
+			expect(select.selectedIndex).toBe(2);
+			expect(select.value).toBe('C');
+			expect(Array.from(select.options).map((option) => option.selected)).toEqual([
+				false,
+				false,
+				true
+			]);
+
+			div.innerHTML =
+				'<select><option selected>A</option><option>B</option><option>C</option></select>';
+
+			expect((<HTMLSelectElement>div.querySelector('select')).selectedIndex).toBe(0);
+
+			div.innerHTML =
+				'<select><optgroup><option>A</option><option>B</option></optgroup><optgroup><option>C</option><option selected>D</option></optgroup></select>';
+
+			expect((<HTMLSelectElement>div.querySelector('select')).selectedIndex).toBe(3);
+		});
+
+		it('Returns the index of the last option that has the "selected" attribute when more than one option has it.', () => {
+			const div = document.createElement('div');
+
+			div.innerHTML =
+				'<select><option>A</option><option selected>B</option><option>C</option><option selected>D</option><option>E</option></select>';
+
+			const select = <HTMLSelectElement>div.querySelector('select');
+
+			expect(select.selectedIndex).toBe(3);
+			expect(Array.from(select.options).map((option) => option.selected)).toEqual([
+				false,
+				false,
+				false,
+				true,
+				false
+			]);
+		});
+
+		it('Returns the index of the first selected option when the "multiple" attribute is set.', () => {
+			const div = document.createElement('div');
+
+			div.innerHTML =
+				'<select multiple><option>A</option><option selected>B</option><option selected>C</option></select>';
+
+			const select = <HTMLSelectElement>div.querySelector('select');
+
+			expect(select.selectedIndex).toBe(1);
+			expect(Array.from(select.options).map((option) => option.selected)).toEqual([
+				false,
+				true,
+				true
+			]);
+
+			div.innerHTML = '<select multiple><option>A</option><option>B</option></select>';
+
+			expect((<HTMLSelectElement>div.querySelector('select')).selectedIndex).toBe(-1);
+
+			// A display size of 1 does not make an option selected when more than one option can be selected.
+			div.innerHTML = '<select multiple size="1"><option>A</option><option>B</option></select>';
+
+			expect((<HTMLSelectElement>div.querySelector('select')).selectedIndex).toBe(-1);
+		});
+
+		it('Returns the index of the selected option when the "size" attribute is greater than 1.', () => {
+			const div = document.createElement('div');
+
+			div.innerHTML =
+				'<select size="3"><option>A</option><option>B</option><option selected>C</option></select>';
+
+			expect((<HTMLSelectElement>div.querySelector('select')).selectedIndex).toBe(2);
+
+			div.innerHTML = '<select size="3"><option>A</option><option>B</option></select>';
+
+			expect((<HTMLSelectElement>div.querySelector('select')).selectedIndex).toBe(-1);
+		});
+
+		it('Returns the index of the selected option after options have been inserted and removed before it.', () => {
+			element.innerHTML = '<option>A</option><option>B</option><option selected>C</option>';
+
+			expect(element.selectedIndex).toBe(2);
+
+			element.insertBefore(document.createElement('option'), element.firstChild);
+
+			expect(element.selectedIndex).toBe(3);
+			expect(element.value).toBe('C');
+
+			element.removeChild(element.options[0]);
+			element.removeChild(element.options[0]);
+
+			expect(element.selectedIndex).toBe(1);
+			expect(element.value).toBe('C');
 		});
 	});
 
@@ -630,6 +732,91 @@ describe('HTMLSelectElement', () => {
 			expect(option2.parentElement).toBe(element);
 			expect(option3.parentElement).toBe(element);
 		});
+
+		it('Selects an appended option that is selected and unselects the other options.', () => {
+			for (let i = 0; i < 5; i++) {
+				const option = <HTMLOptionElement>document.createElement('option');
+
+				if (i === 1 || i === 3) {
+					option.setAttribute('selected', '');
+				}
+
+				element.appendChild(option);
+			}
+
+			expect(element.selectedIndex).toBe(3);
+			expect(Array.from(element.options).map((option) => option.selected)).toEqual([
+				false,
+				false,
+				false,
+				true,
+				false
+			]);
+
+			const option = <HTMLOptionElement>document.createElement('option');
+
+			option.selected = true;
+			element.appendChild(option);
+
+			expect(element.selectedIndex).toBe(5);
+			expect(element.options[3].selected).toBe(false);
+		});
+
+		it('Sets the selected option when options are appended after the options have been read.', () => {
+			expect(element.options.length).toBe(0);
+			expect(element.selectedIndex).toBe(-1);
+
+			const option1 = <HTMLOptionElement>document.createElement('option');
+
+			element.appendChild(option1);
+
+			expect(element.selectedIndex).toBe(0);
+			expect(option1.selected).toBe(true);
+
+			const option2 = <HTMLOptionElement>document.createElement('option');
+
+			option2.setAttribute('selected', '');
+			element.appendChild(option2);
+
+			expect(element.selectedIndex).toBe(1);
+			expect(option1.selected).toBe(false);
+			expect(option2.selected).toBe(true);
+		});
+
+		it('Selects the last of the selected options of an appended option group.', () => {
+			element.innerHTML = '<option selected>A</option><option>B</option>';
+
+			const optgroup = document.createElement('optgroup');
+
+			optgroup.innerHTML = '<option selected>C</option><option selected>D</option>';
+			element.appendChild(optgroup);
+
+			expect(element.selectedIndex).toBe(3);
+			expect(Array.from(element.options).map((option) => option.selected)).toEqual([
+				false,
+				false,
+				false,
+				true
+			]);
+		});
+
+		it('Does not change the selected option when the select element is appended to another node or removed from it.', () => {
+			element.innerHTML = '<option>A</option><option>B</option><option>C</option>';
+			element.selectedIndex = -1;
+
+			document.body.appendChild(element);
+
+			expect(element.selectedIndex).toBe(-1);
+
+			document.body.removeChild(element);
+
+			expect(element.selectedIndex).toBe(-1);
+
+			element.selectedIndex = 1;
+			document.body.appendChild(element);
+
+			expect(element.selectedIndex).toBe(1);
+		});
 	});
 
 	describe(`insertBefore()`, () => {
@@ -702,6 +889,44 @@ describe('HTMLSelectElement', () => {
 			expect(option2.parentElement).toBe(element);
 			expect(option3.parentElement).toBe(element);
 		});
+
+		it('Selects an inserted option that is selected, also when it is inserted before the selected option.', () => {
+			element.innerHTML = '<option>A</option><option>B</option><option selected>C</option>';
+
+			const option = <HTMLOptionElement>document.createElement('option');
+
+			option.setAttribute('selected', '');
+			element.insertBefore(option, element.firstChild);
+
+			expect(element.selectedIndex).toBe(0);
+			expect(Array.from(element.options).map((option) => option.selected)).toEqual([
+				true,
+				false,
+				false,
+				false
+			]);
+
+			const fragment = document.createDocumentFragment();
+
+			for (let i = 0; i < 2; i++) {
+				const option = <HTMLOptionElement>document.createElement('option');
+
+				option.setAttribute('selected', '');
+				fragment.appendChild(option);
+			}
+
+			element.insertBefore(fragment, element.firstChild);
+
+			expect(element.selectedIndex).toBe(1);
+			expect(Array.from(element.options).map((option) => option.selected)).toEqual([
+				false,
+				true,
+				false,
+				false,
+				false,
+				false
+			]);
+		});
 	});
 
 	describe(`removeChild()`, () => {
@@ -727,6 +952,184 @@ describe('HTMLSelectElement', () => {
 			expect(element.options[1] === option3).toBe(true);
 			expect(element.item(0) === option1).toBe(true);
 			expect(element.item(1) === option3).toBe(true);
+		});
+
+		it('Selects the first option that is not disabled when the selected option is removed.', () => {
+			element.innerHTML =
+				'<option disabled>A</option><option>B</option><option selected>C</option>';
+
+			const option = element.options[2];
+
+			element.removeChild(option);
+
+			expect(element.selectedIndex).toBe(1);
+			expect(element.value).toBe('B');
+			expect(option.selected).toBe(true);
+		});
+
+		it('Does not select an option when the selected option is removed and the "size" attribute is greater than 1.', () => {
+			element.setAttribute('size', '3');
+			element.innerHTML = '<option>A</option><option>B</option><option selected>C</option>';
+
+			element.removeChild(element.options[2]);
+
+			expect(element.selectedIndex).toBe(-1);
+			expect(element.value).toBe('');
+		});
+
+		it('Selects the first option when the option group of the selected option is removed.', () => {
+			element.innerHTML =
+				'<option>A</option><option>B</option><optgroup><option selected>C</option></optgroup>';
+
+			const optgroup = <HTMLElement>element.querySelector('optgroup');
+			const option = <HTMLOptionElement>optgroup.firstElementChild;
+
+			expect(element.selectedIndex).toBe(2);
+
+			element.removeChild(optgroup);
+
+			expect(element.selectedIndex).toBe(0);
+			expect(element.value).toBe('A');
+
+			// The option of the removed option group is not an option of the select element any more.
+			element.selectedIndex = 1;
+			option.selected = false;
+			option.selected = true;
+
+			expect(option.index).toBe(0);
+			expect(element.selectedIndex).toBe(1);
+			expect(element.value).toBe('B');
+		});
+	});
+
+	describe('cloneNode()', () => {
+		it('Selects the option that has the "selected" attribute in the clone.', () => {
+			element.innerHTML = '<option>A</option><option>B</option><option selected>C</option>';
+
+			const clone = <HTMLSelectElement>element.cloneNode(true);
+
+			expect(clone.selectedIndex).toBe(2);
+			expect(clone.value).toBe('C');
+			expect(Array.from(clone.options).map((option) => option.selected)).toEqual([
+				false,
+				false,
+				true
+			]);
+		});
+
+		it('Selects the last option that has the "selected" attribute in the clone when more than one option has it.', () => {
+			element.innerHTML =
+				'<option selected>A</option><option>B</option><option selected>C</option>';
+
+			const clone = <HTMLSelectElement>element.cloneNode(true);
+
+			expect(clone.selectedIndex).toBe(2);
+			expect(Array.from(clone.options).map((option) => option.selected)).toEqual([
+				false,
+				false,
+				true
+			]);
+		});
+
+		it('Selects the first option that is not disabled in the clone when no option has the "selected" attribute.', () => {
+			element.innerHTML = '<option disabled>A</option><option>B</option><option>C</option>';
+
+			// An option that has been selected in another way than with the attribute is not selected in the clone.
+			element.selectedIndex = 2;
+
+			const clone = <HTMLSelectElement>element.cloneNode(true);
+
+			expect(clone.selectedIndex).toBe(1);
+			expect(clone.value).toBe('B');
+			expect(element.selectedIndex).toBe(2);
+		});
+
+		it('Selects every option that has the "selected" attribute in the clone when the "multiple" attribute is set.', () => {
+			element.setAttribute('multiple', '');
+			element.innerHTML =
+				'<option>A</option><option selected>B</option><option selected>C</option>';
+
+			const clone = <HTMLSelectElement>element.cloneNode(true);
+
+			expect(clone.selectedIndex).toBe(1);
+			expect(Array.from(clone.options).map((option) => option.selected)).toEqual([
+				false,
+				true,
+				true
+			]);
+		});
+
+		it('Selects an option of an option group in the clone.', () => {
+			element.innerHTML =
+				'<optgroup><option>A</option><option>B</option></optgroup><optgroup><option>C</option></optgroup>';
+
+			const clone1 = <HTMLSelectElement>element.cloneNode(true);
+
+			expect(clone1.selectedIndex).toBe(0);
+			expect(clone1.value).toBe('A');
+
+			element.innerHTML =
+				'<optgroup><option selected>A</option><option>B</option></optgroup><optgroup><option selected>C</option></optgroup>';
+
+			const clone2 = <HTMLSelectElement>element.cloneNode(true);
+
+			expect(clone2.selectedIndex).toBe(2);
+			expect(Array.from(clone2.options).map((option) => option.selected)).toEqual([
+				false,
+				false,
+				true
+			]);
+		});
+
+		it('Makes the cloned options the options of the clone.', () => {
+			element.innerHTML =
+				'<optgroup><option>A</option><option>B</option></optgroup><option selected>C</option>';
+
+			const clone = <HTMLSelectElement>element.cloneNode(true);
+
+			expect(Array.from(clone.options).map((option) => option.index)).toEqual([0, 1, 2]);
+
+			clone.options[0].selected = true;
+
+			expect(clone.selectedIndex).toBe(0);
+			expect(Array.from(clone.options).map((option) => option.selected)).toEqual([
+				true,
+				false,
+				false
+			]);
+			expect(element.selectedIndex).toBe(2);
+
+			const option = <HTMLOptionElement>document.createElement('option');
+
+			option.setAttribute('selected', '');
+			(<HTMLElement>clone.querySelector('optgroup')).appendChild(option);
+
+			expect(clone.selectedIndex).toBe(2);
+			expect(Array.from(clone.options).map((option) => option.selected)).toEqual([
+				false,
+				false,
+				true,
+				false
+			]);
+		});
+
+		it('Selects the options of a select element that is cloned along with an ancestor.', () => {
+			const template = <HTMLTemplateElement>document.createElement('template');
+
+			template.innerHTML =
+				'<div><select><option>A</option><option>B</option><option selected>C</option></select><select><option>A</option><option>B</option></select></div>';
+
+			for (const clone of [
+				template.content.cloneNode(true),
+				document.importNode(template.content, true)
+			]) {
+				const selects = <HTMLSelectElement[]>Array.from(clone.querySelectorAll('select'));
+
+				expect(selects[0].selectedIndex).toBe(2);
+				expect(selects[0].value).toBe('C');
+				expect(selects[1].selectedIndex).toBe(0);
+				expect(selects[1].value).toBe('A');
+			}
 		});
 	});
 

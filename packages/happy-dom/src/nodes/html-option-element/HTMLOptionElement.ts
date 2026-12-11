@@ -4,6 +4,7 @@ import type Attr from '../attr/Attr.js';
 import HTMLElement from '../html-element/HTMLElement.js';
 import type HTMLFormElement from '../html-form-element/HTMLFormElement.js';
 import type HTMLSelectElement from '../html-select-element/HTMLSelectElement.js';
+import NodeUtility from '../node/NodeUtility.js';
 
 /**
  * HTML Option Element.
@@ -172,10 +173,40 @@ export default class HTMLOptionElement extends HTMLElement {
 	 * @override
 	 */
 	public override [PropertySymbol.connectedToNode](): void {
+		const previousSelectNode = this[PropertySymbol.selectNode];
+
 		super[PropertySymbol.connectedToNode]();
 
-		if (this[PropertySymbol.selectNode]) {
-			this[PropertySymbol.selectNode][PropertySymbol.updateSelectedness]();
+		// Node[PropertySymbol.connectedToNode]() keeps the select element of a node when its parent has none.
+		// That is the case when an ancestor of this option has been removed from the select element.
+		if (
+			this[PropertySymbol.selectNode] &&
+			!NodeUtility.isInclusiveAncestor(this[PropertySymbol.selectNode], this)
+		) {
+			this[PropertySymbol.selectNode] = null;
+		}
+
+		const selectNode = this[PropertySymbol.selectNode];
+
+		// This is also called when an ancestor of the select element has been connected or disconnected.
+		// The list of options of the select element is then the same as before.
+		if (selectNode === previousSelectNode) {
+			return;
+		}
+
+		if (previousSelectNode) {
+			previousSelectNode[PropertySymbol.updateSelectedness]();
+		}
+
+		if (selectNode) {
+			// The cache of the parent is cleared after the node has been connected.
+			// A list of options that the select element has cached is still without this option.
+			selectNode[PropertySymbol.clearCache]();
+
+			// An option that is selected when it is added takes the selectedness from the other options.
+			selectNode[PropertySymbol.updateSelectedness](
+				this[PropertySymbol.selectedness] ? this : null
+			);
 		}
 	}
 
