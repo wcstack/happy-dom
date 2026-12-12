@@ -729,14 +729,9 @@ export default class HTMLSelectElement extends HTMLElement {
 
 		// Options that are added along with an ancestor are in the tree before they are in the list of options.
 		// Each of them is added when it is connected, in tree order.
-		const selectNode = this[PropertySymbol.proxy];
 		const options: HTMLOptionElement[] = [];
 
-		for (const option of QuerySelector.querySelectorAll(this, 'option')[PropertySymbol.items]) {
-			if (option[PropertySymbol.selectNode] === selectNode) {
-				options.push(<HTMLOptionElement>option);
-			}
-		}
+		this.#collectOptions(this, this[PropertySymbol.proxy], options);
 
 		// The option that is selected now takes the selectedness from all the other options.
 		if (selectedOption) {
@@ -749,6 +744,41 @@ export default class HTMLSelectElement extends HTMLElement {
 		}
 
 		this.#setSelectedness(options);
+	}
+
+	/**
+	 * Collects the options of the descendants of a node that are in the list of options of a select element, in tree order.
+	 *
+	 * These are the elements that the selector "option" matches and that have been added to the list.
+	 * They are collected by walking the tree, as this is done each time an option is added or removed:
+	 * QuerySelector.querySelectorAll() leaves an entry in the cache of every element it visits, so that
+	 * adding the options of a select element one at a time took time and memory that grew with the square of their number.
+	 *
+	 * @param node Node.
+	 * @param selectNode Select element.
+	 * @param options List of options, in tree order.
+	 */
+	#collectOptions(
+		node: Element,
+		selectNode: HTMLSelectElement,
+		options: HTMLOptionElement[]
+	): void {
+		const children = node[PropertySymbol.elementArray];
+
+		for (let i = 0, max = children.length; i < max; i++) {
+			const child = children[i];
+
+			if (
+				child[PropertySymbol.selectNode] === selectNode &&
+				child[PropertySymbol.tagName]!.toUpperCase() === 'OPTION'
+			) {
+				options.push(<HTMLOptionElement>child);
+			}
+
+			if (child[PropertySymbol.elementArray].length) {
+				this.#collectOptions(child, selectNode, options);
+			}
+		}
 	}
 
 	/**

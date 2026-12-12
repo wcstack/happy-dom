@@ -9,6 +9,7 @@ import Event from '../../../src/event/Event.js';
 import { beforeEach, describe, it, expect } from 'vitest';
 import HTMLCollection from '../../../src/nodes/element/HTMLCollection.js';
 import type EventTarget from '../../../src/event/EventTarget.js';
+import * as PropertySymbol from '../../../src/PropertySymbol.js';
 
 describe('HTMLSelectElement', () => {
 	let window: Window;
@@ -798,6 +799,34 @@ describe('HTMLSelectElement', () => {
 				false,
 				true
 			]);
+		});
+
+		it('Selects the first option when the first element of the select element is an option group.', () => {
+			element.innerHTML =
+				'<optgroup label="1"><option>A</option><option>B</option></optgroup><option>C</option>';
+
+			expect(element.selectedIndex).toBe(0);
+			expect(Array.from(element.options).map((option) => option.selected)).toEqual([
+				true,
+				false,
+				false
+			]);
+		});
+
+		it('Leaves no entry of a cache on the options when options are appended one at a time.', () => {
+			for (let i = 0; i < 10; i++) {
+				const option = document.createElement('option');
+
+				option.value = String(i);
+				element.appendChild(option);
+			}
+
+			// Only "children" is read before the check: it does not use a cache.
+			for (const option of Array.from(element.children)) {
+				expect(option[PropertySymbol.affectsCache]).toEqual([]);
+			}
+
+			expect(element.selectedIndex).toBe(0);
 		});
 
 		it('Does not change the selected option when the select element is appended to another node or removed from it.', () => {
