@@ -79,6 +79,22 @@ describe('QuerySelector', () => {
 			expect(elements[2] === container.children[0].children[1].children[2]).toBe(true);
 		});
 
+		// Making 65,537 elements takes about 200 ms alone, more when the test files run in parallel.
+		it('Returns every match under an element with more than 65,536 children.', () => {
+			const element = document.createElement('div');
+
+			// Elements of another namespace take less time to make than HTML elements.
+			for (let i = 0; i < 65537; i++) {
+				element.appendChild(document.createElementNS('urn:test', 'item'));
+			}
+
+			const items = element.querySelectorAll('item');
+
+			expect(items.length).toBe(65537);
+			expect(items[0] === element.children[0]).toBe(true);
+			expect(items[65536] === element.children[65536]).toBe(true);
+		}, 5000);
+
 		it('Returns elements in document order.', () => {
 			const element = document.createElement('div');
 

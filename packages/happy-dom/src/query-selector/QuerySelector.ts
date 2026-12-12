@@ -132,8 +132,6 @@ export default class QuerySelector {
 		);
 		const items: Element[] = [];
 		const nodeList = new NodeList<Element>(PropertySymbol.illegalConstructor, items);
-		const matchesMap: Map<string, Element> = new Map();
-		const matchedPositions: string[] = [];
 		const cachedItem = {
 			result: new WeakRef(nodeList)
 		};
@@ -147,13 +145,30 @@ export default class QuerySelector {
 			}
 		}
 
+		const rootElement =
+			node[PropertySymbol.nodeType] === NodeTypeEnum.elementNode ||
+			(node[PropertySymbol.nodeType] === NodeTypeEnum.documentFragmentNode && (<any>node).host)
+				? <Element>node
+				: null;
+		const children = rootElement ? [<Element>node] : (<Element>node)[PropertySymbol.elementArray];
+
+		// A selector of one compound selector, such as "*" or "[data-wcs]", matches an element at most once
+		// in a depth-first walk, and the walk finds the matches in tree order: they need no document
+		// position to be sorted by and to remove duplicates with.
+		if (
+			groups.length === 1 &&
+			groups[0].length === 1 &&
+			(groups[0][0].combinator === SelectorCombinatorEnum.none ||
+				groups[0][0].combinator === SelectorCombinatorEnum.descendant)
+		) {
+			this.findAllInTreeOrder(scope, rootElement, children, groups[0][0], cachedItem, items);
+			return nodeList;
+		}
+
+		const matchesMap: Map<string, Element> = new Map();
+		const matchedPositions: string[] = [];
+
 		for (const selectorItems of groups) {
-			const rootElement =
-				node[PropertySymbol.nodeType] === NodeTypeEnum.elementNode ||
-				(node[PropertySymbol.nodeType] === NodeTypeEnum.documentFragmentNode && (<any>node).host)
-					? <Element>node
-					: null;
-			const children = rootElement ? [<Element>node] : (<Element>node)[PropertySymbol.elementArray];
 			const matches = this.findAll({ scope, rootElement, children, selectorItems, cachedItem });
 
 			for (const match of matches) {
@@ -699,6 +714,47 @@ export default class QuerySelector {
 		}
 
 		return matched;
+	}
+
+	/**
+	 * Finds the elements that one compound selector matches, in tree order.
+	 *
+	 * @param scope Scope.
+	 * @param rootElement Root element, which is not a match.
+	 * @param children Child elements.
+	 * @param selectorItem Selector item.
+	 * @param cachedItem Cached item.
+	 * @param matches Matches, in tree order.
+	 */
+	private static findAllInTreeOrder(
+		scope: Element | Document | DocumentFragment | null,
+		rootElement: Element | null,
+		children: Element[],
+		selectorItem: SelectorItem,
+		cachedItem: ICachedQuerySelectorAllItem,
+		matches: Element[]
+	): void {
+		for (let i = 0, max = children.length; i < max; i++) {
+			const child = children[i];
+			const childrenOfChild = child[PropertySymbol.elementArray];
+
+			this.affectsCache(child, cachedItem);
+
+			if (selectorItem.match(scope, child) && rootElement !== child) {
+				matches.push(child);
+			}
+
+			if (childrenOfChild.length) {
+				this.findAllInTreeOrder(
+					scope,
+					rootElement,
+					childrenOfChild,
+					selectorItem,
+					cachedItem,
+					matches
+				);
+			}
+		}
 	}
 
 	/**
