@@ -37,6 +37,7 @@ What a page can observe:
 
 - A `MutationObserver` on an inserted `DocumentFragment` receives one record with all the removed nodes instead of one record per child, as in browsers. The fragment is already empty when the `connectedCallback()` of the first inserted node runs.
 - Until a window's V8 context is created, 55 of the window's globals (`Array`, `Error`, `eval`, `Function`, ...) are accessors rather than data properties. Reading one, or running code in the window, creates the context; the values are the same as before.
+- A subclass that overrides `[PropertySymbol.setupVMContext]()`, as @wcstack/server does, has it called at that point too, instead of in the constructor. It is called once, and what it assigns does not replace a value the window had before, such as its own `AbortController` and `AbortSignal`: the window ends up with the same values as with happy-dom 21.0.4.
 
 ### `<select>` (from `21.0.4-wcs.2`)
 
@@ -73,13 +74,13 @@ Chromium, Firefox and WebKit agree with each other on 199 of 205 cases: a `<temp
 
 @wcstack/server renders the 23 pages above to the same HTML as before: it takes each `<template>` of a table out of a page before happy-dom parses it, and puts it back afterwards (`setInnerHTML`). On this package it does not have to. With that step replaced by a plain `innerHTML`, the 23 pages come out the same, and the server's tests pass but for one. What the step does not reach is now parsed as in browsers, and the HTML of such a page changes: a `<template>` in a table without its end tag is rendered (its rows were left in the table as they are written), and in HTML that a page sets through an `html:` or `innerHTML:` binding, a row in a `<template>` stays there (it became a row of the table).
 
-That one test, and two tests of @wcstack/state, hold what the parser of happy-dom 21.0.4 does: one states that a `<template>` is moved out of a `<tbody>`, and two put back the row that it dropped from a `<template>`, so the row is there twice. They are wcstack's to change when it uses this package, and CI leaves them out until then.
+That test holds what the parser of happy-dom 21.0.4 does: it states that a `<template>` is moved out of a `<tbody>`. Another test of the server holds that a window is a V8 context as soon as it is made, which on this package it is once the context is needed (see above). They are wcstack's to change when it uses this package, and CI leaves them out until then. Two tests of @wcstack/state put back the row that the parser dropped from a `<template>`, so with this package the row was there twice; wcstack has changed them to set the row instead ([wcstack/wcstack#863](https://github.com/wcstack/wcstack/pull/863)).
 
 ### The package
 
 The package also carries the public suffix list that happy-dom 21.0.4 was published with: upstream's release regenerates it, and the file at the `v21.0.4` tag lacks two entries. Before a release, CI compares the package with happy-dom 21.0.4 on npm file by file. Only the files these patches change may differ, plus the version file and the package's name, version, description, links and README.
 
-CI also renders wcstack's benchmark pages (`wcstack/bench/`) with @wcstack/server on both: the HTML must be byte for byte the same, and the renders must stay faster than with happy-dom 21.0.4, alternating between the two in one process. It runs the tests of @wcstack/server and @wcstack/state on the package as well, but for the three tests named above.
+CI also renders wcstack's benchmark pages (`wcstack/bench/`) with @wcstack/server on both: the HTML must be byte for byte the same, and the renders must stay faster than with happy-dom 21.0.4, alternating between the two in one process. It runs the tests of @wcstack/server and @wcstack/state on the package as well, but for the two tests of the server named above, and type-checks the server against the package.
 
 ## Upstream
 

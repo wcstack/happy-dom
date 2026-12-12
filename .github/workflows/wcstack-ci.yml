@@ -75,19 +75,21 @@ jobs:
           node-version: 22
 
       # The package is installed under both names, as @wcstack/server imports "happy-dom" until it
-      # switches to "@wcstack/happy-dom".
+      # switches to "@wcstack/happy-dom". The server extends the package's Window, so it is
+      # type-checked against the package too.
       #
-      # Three tests are left out. They hold what the parser of happy-dom 21.0.4 does with a <template>
-      # and a table, which this package fixes: one test of the server states it ("前提: ..."), and two
-      # tests of the state put back the row that the parser dropped from a <template>, so with this
-      # package the row is there twice. They are wcstack's to change when it uses this package.
+      # Two tests of the server are left out. They hold what happy-dom 21.0.4 does where this package
+      # differs: one states what its parser does with a <template> in a table ("前提: ..."), which this
+      # package fixes, and one that a window is a V8 context as soon as it is made, which on this
+      # package it is once the context is needed. They are wcstack's to change when it uses this package.
       - name: Test @wcstack/server
         working-directory: wcstack/packages/server
         run: |
           package="$(ls "$RUNNER_TEMP"/package/*.tgz)"
           npm ci
           npm install --no-save "happy-dom@file:$package" "@wcstack/happy-dom@file:$package"
-          npx vitest run -t '^(?!.*前提: happy-dom の innerHTML は)'
+          npx tsc --noEmit
+          npx vitest run -t '^(?!.*(前提: happy-dom の innerHTML は|これまでどおり VM の文脈にする))'
           npx vitest run --config vitest.e2e.config.ts
 
       - name: Test @wcstack/state
@@ -95,7 +97,7 @@ jobs:
         run: |
           npm ci
           npm install --no-save "happy-dom@file:$(ls "$RUNNER_TEMP"/package/*.tgz)"
-          npx vitest run -t '^(?!.*<tbody> を書かない表の)'
+          npx vitest run
 
   # The pages of wcstack/bench/ rendered with @wcstack/server: the HTML must be the same with this
   # package as with the upstream release, and the renders must stay faster than with it.
