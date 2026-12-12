@@ -156,6 +156,6 @@ jobs:
             node fork/wcstack/bench/ab-inprocess.mjs "$RUNNER_TEMP/upstream/package/lib" "$RUNNER_TEMP/this/package/lib" --max-old-mb 6144 "$@"
           }
           compare --only list:10000 --rounds 2 --block 1 --warmup 1 --expect list:10000=5
-          for page in list:1000=1.4 table:1000=1.4 example-ssr:1000=1.3 min:1=1.05 news-home:5=1.0; do
+          for page in list:1000=1.4 table:1000=1.4 example-ssr:1000=1.3 select:250=1.5 min:1=1.05 news-home:5=1.0; do
             compare --only "${page%%=*}" --rounds 10 --block 3 --warmup 5 --expect "$page"
           done

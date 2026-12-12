@@ -2,7 +2,7 @@
 
 [happy-dom](https://github.com/capricorn86/happy-dom) with performance fixes, a fix of `<select>` and a fix of `<template>` in a table, for server-side rendering with [@wcstack/server](https://github.com/wcstack/wcstack/tree/main/packages/server).
 
-This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, `21.0.4-wcs.2` adds the fix of `<select>`, and `21.0.4-wcs.3` the fix of `<template>` in a table. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
+This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, `21.0.4-wcs.2` adds the fix of `<select>`, `21.0.4-wcs.3` the fix of `<template>` in a table, and `21.0.4-wcs.4` a performance fix of `<select>`. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
 
 The patches are meant to go upstream. The fork drops each one that upstream takes, and ends when upstream has them all.
 
@@ -30,8 +30,9 @@ The versions are prereleases in semver's terms (`21.0.4-wcs.1` sorts before `21.
 | An inserted `DocumentFragment` is emptied in one step instead of one child at a time | inserting a fragment of 30,000 rows: 3.2 to 3.8 s (with the fixes above) | 0.56 to 0.75 s |
 | A window's V8 context is created when it is needed instead of in the constructor | `new Window({ url })`: 1.19 ms | 0.36 ms |
 | A window is given its methods, its accessors and its own classes with less work, and its `Permissions` no longer creates a `TypeError` that it never threw | `new Window({ url })` with the fix above: 0.36 ms | 0.20 ms |
+| A `<select>` walks its descendants for its options when one is added or removed, instead of querying them, which left an entry of a cache on each element (from `21.0.4-wcs.4`) | parsing a `<select>` of 1,000 options: 120 ms, and the `<select>` keeps 19.6 MB | 30 ms; 2.6 MB |
 
-Rendering with @wcstack/server, measured against happy-dom 21.0.4 with the two alternating in one process: a list of 10,000 rows renders about 10 times as fast, a list of 1,000 rows 1.9 times, the server's example app 1.9 times with 1,000 users and 1.35 times with 10, and a minimal page 1.6 times. The server and @wcstack/state had the cleanup fixes of [wcstack/wcstack#854](https://github.com/wcstack/wcstack/pull/854); without them, each render leaves more on the heap with happy-dom 21.0.4 than with this package, and the difference is larger (a list of 1,000 rows 2.2 times). On the 23 pages and sizes measured, the HTML was byte for byte the same.
+Rendering with @wcstack/server, measured against happy-dom 21.0.4 with the two alternating in one process: a list of 10,000 rows renders about 10 times as fast, a list of 1,000 rows 1.9 times, the server's example app 1.9 times with 1,000 users and 1.35 times with 10, and a minimal page 1.6 times. A page with a `<select>` of 250 options renders 2.5 to 2.7 times as fast, and one of 50 options 1.5 times (from `21.0.4-wcs.4`). The server and @wcstack/state had the cleanup fixes of [wcstack/wcstack#854](https://github.com/wcstack/wcstack/pull/854); without them, each render leaves more on the heap with happy-dom 21.0.4 than with this package, and the difference is larger (a list of 1,000 rows 2.2 times). On the 23 pages and sizes measured, and 6 pages with a `<select>` of 50 to 1,000 options, the HTML was byte for byte the same.
 
 What a page can observe:
 

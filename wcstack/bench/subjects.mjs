@@ -4,7 +4,7 @@
 // named by WCSTACK_DIR: its packages, its examples and the markup of its scale verification
 // (packages/state/bench/scale/probes.mjs). A subject builds a page for a size and checks the output.
 //
-// The fork's verification measured these pages (min, bindings, list, nested, table, examples/ssr);
+// The fork's verification measured these pages (min, bindings, list, nested, table, select, examples/ssr);
 // ssr-news.mjs adds examples/ssr-news.
 
 import FS from 'node:fs';
@@ -31,6 +31,8 @@ const inlinePage = (state, html) =>
 
 const LIST = `<ul><template data-wcs="for: items"><li><span>{{ .id }}</span> <b>{{ .label }}</b></li></template></ul>`;
 const TABLE = `<table><tbody><template data-wcs="for: items"><tr><td>{{ .id }}</td><td>{{ .label }}</td></tr></template></tbody></table>`;
+// A <select> whose options a for: block renders.
+const SELECT = `<select data-wcs="value: picked"><template data-wcs="for: options"><option data-wcs="value: .v">{{ .label }}</option></template></select>`;
 const count = (out, pattern) => (out.match(pattern) ?? []).length;
 // The rows the server rendered: each starts with this comment (the template kept in <wcs-ssr> has none).
 const renderedRows = (out) => count(out, /<!--wcs-\|-->/g);
@@ -93,6 +95,33 @@ export const SUBJECTS = [
 		sizes: [100, 1000, 10000],
 		build: (n) => jsonPage({ items: rows(n) }, TABLE),
 		check: (out, n) => renderedRows(out) === n && out.includes(`row ${n - 1}`)
+	},
+	{
+		id: 'select',
+		title: 'A <select> with N options from a for: block, chosen with value:',
+		sizes: [50, 250, 1000],
+		build: (n) =>
+			jsonPage(
+				{
+					picked: String(n >> 1),
+					options: rows(n).map((row) => ({ v: String(row.id), label: row.label }))
+				},
+				SELECT
+			),
+		check: (out, n) => renderedRows(out) === n && out.includes(`row ${n - 1}`)
+	},
+	{
+		id: 'select-static',
+		title: 'A <select> with N options in the markup',
+		sizes: [50, 250, 1000],
+		build: (n) =>
+			jsonPage(
+				{ msg: 'hi' },
+				`<p>{{ msg }}</p><select>${rows(n)
+					.map((row) => `<option value="${row.id}">${row.label}</option>`)
+					.join('')}</select>`
+			),
+		check: (out, n) => count(out, /<option /g) === n && out.includes(`row ${n - 1}`)
 	},
 	{
 		id: 'example-ssr',
