@@ -22,7 +22,7 @@ export default class BrowserFrameScriptEvaluator {
 			throw new Error('The frame has been destroyed, the "window" property is not set.');
 		}
 		script = typeof script === 'string' ? new Script(script) : script;
-		frame.window[PropertySymbol.setupVMContext]();
+		frame.window[PropertySymbol.ensureVMContext]();
 		return script.runInContext(frame.window);
 	}
 

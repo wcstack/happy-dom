@@ -4,7 +4,7 @@ import type HTMLLinkElement from '../../src/nodes/html-link-element/HTMLLinkElem
 import HTMLElement from '../../src/nodes/html-element/HTMLElement.js';
 import ResourceFetch from '../../src/fetch/ResourceFetch.js';
 import type HTMLScriptElement from '../../src/nodes/html-script-element/HTMLScriptElement.js';
-import type Window from '../../src/window/Window.js';
+import Window from '../../src/window/Window.js';
 import BrowserWindow from '../../src/window/BrowserWindow.js';
 import Navigator from '../../src/navigator/Navigator.js';
 import Headers from '../../src/fetch/Headers.js';
@@ -20,6 +20,7 @@ import Event from '../../src/event/Event.js';
 import type ErrorEvent from '../../src/event/events/ErrorEvent.js';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import VM from 'vm';
+import FS from 'fs';
 import * as PropertySymbol from '../../src/PropertySymbol.js';
 import { VM_GLOBAL_PROPERTY_NAMES } from '../../src/window/VMGlobalPropertyScript.js';
 import Permissions from '../../src/permissions/Permissions.js';
@@ -422,6 +423,63 @@ describe('BrowserWindow', () => {
 
 			expect(pageWindow.AbortController.prototype[PropertySymbol.window]).toBe(pageWindow);
 			expect(pageWindow.AbortSignal.prototype[PropertySymbol.window]).toBe(pageWindow);
+		});
+
+		it('Calls setupVMContext() of a subclass once, when the context is first needed, and keeps what the window had before.', async () => {
+			let calls = 0;
+
+			/**
+			 * A window that takes the values of this realm in place of a context, as a server can where
+			 * node:vm runs no code. happy-dom calls setupVMContext() in the constructor, before it gives
+			 * the window its own classes.
+			 */
+			class RealmWindow extends Window {
+				/**
+				 * Copies the global properties from this realm.
+				 */
+				protected override [PropertySymbol.setupVMContext](): void {
+					calls++;
+					for (const name of VM_GLOBAL_PROPERTY_NAMES) {
+						const value = (<any>globalThis)[name];
+						if (
+							(typeof value === 'function' || (typeof value === 'object' && value !== null)) &&
+							value !== globalThis
+						) {
+							(<any>this)[name] = value;
+						}
+					}
+				}
+			}
+			const realmWindow = new RealmWindow();
+			const intl = {};
+			(<any>realmWindow).Intl = intl;
+			expect(calls).toBe(0);
+
+			expect(realmWindow.Array).toBe(Array);
+			expect(calls).toBe(1);
+			expect(realmWindow.JSON).toBe(JSON);
+			expect(realmWindow.NaN).toBe(undefined);
+			expect(calls).toBe(1);
+			expect(VM.isContext(realmWindow)).toBe(false);
+
+			expect(realmWindow.AbortController).not.toBe(AbortController);
+			expect(realmWindow.AbortController.prototype[PropertySymbol.window]).toBe(realmWindow);
+			expect(realmWindow.AbortSignal.prototype[PropertySymbol.window]).toBe(realmWindow);
+			expect(realmWindow.Intl).toBe(intl);
+
+			await realmWindow.happyDOM.close();
+		});
+
+		it('Gives the global properties with the lines of the script of happy-dom.', () => {
+			// Code that uses happy-dom reads the names from the script (lib/window/VMGlobalPropertyScript.js).
+			const source = FS.readFileSync(
+				new URL('../../src/window/VMGlobalPropertyScript.ts', import.meta.url),
+				'utf8'
+			);
+			expect(
+				Array.from(source.matchAll(/^this\.(\w+) = globalThis\.(\w+);$/gm), (match) => match[1])
+			).toEqual(VM_GLOBAL_PROPERTY_NAMES);
+			expect(VM_GLOBAL_PROPERTY_NAMES.length).toBeGreaterThan(0);
 		});
 	});
 

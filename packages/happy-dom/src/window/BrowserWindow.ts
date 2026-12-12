@@ -394,6 +394,12 @@ class Timeout {
 const LAZY_GLOBAL_PROPERTIES = new Map<string, PropertyDescriptor>();
 
 /**
+ * The windows whose VM context has been set up (see ensureVMContext()). A window gets no property for
+ * it: most never set one up.
+ */
+const VM_CONTEXT_SET_UP = new WeakSet<BrowserWindow>();
+
+/**
  * The accessor a window has for a global property its VM context gives it, until the context is made:
  * reading it makes the context (which replaces it with the context's value), assigning it replaces it
  * with the value. One per name for all windows.
@@ -408,7 +414,7 @@ function lazyGlobalProperty(name: string): PropertyDescriptor {
 			configurable: true,
 			enumerable: true,
 			get(this: BrowserWindow): unknown {
-				this[PropertySymbol.setupVMContext]();
+				this[PropertySymbol.ensureVMContext]();
 				// A window that makes no context (GlobalWindow) has no value to put in its place.
 				if (Object.getOwnPropertyDescriptor(this, name)?.get) {
 					delete (<any>this)[name];
@@ -2993,14 +2999,46 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 	 * @returns any.
 	 */
 	public [PropertySymbol.evaluateScript](code: string, options?: { filename?: string }): any {
-		this[PropertySymbol.setupVMContext]();
+		this[PropertySymbol.ensureVMContext]();
 		return new VM.Script(code, options).runInContext(this);
+	}
+
+	/**
+	 * Sets up the VM context when code first runs in the window, or when a global property the context
+	 * gives the window is first read (see the constructor).
+	 *
+	 * happy-dom calls setupVMContext() in the constructor, before extendClasses(), and a subclass may
+	 * override it (GlobalWindow does, and so can code that uses happy-dom). It gets the same here: it is
+	 * called once, and a value a global property of the context had before (the window's own
+	 * AbortController and AbortSignal, or a value code assigned) stays, whatever it assigns.
+	 */
+	public [PropertySymbol.ensureVMContext](): void {
+		if (VM_CONTEXT_SET_UP.has(this)) {
+			return;
+		}
+		VM_CONTEXT_SET_UP.add(this);
+
+		const values: Array<{ name: string; descriptor: PropertyDescriptor }> = [];
+		for (const name of VM_GLOBAL_PROPERTY_NAMES) {
+			const descriptor = Object.getOwnPropertyDescriptor(this, name);
+			if (descriptor && !descriptor.get) {
+				values.push({ name, descriptor });
+			}
+		}
+
+		this[PropertySymbol.setupVMContext]();
+
+		for (const { name, descriptor } of values) {
+			if (Object.getOwnPropertyDescriptor(this, name)?.value !== descriptor.value) {
+				Object.defineProperty(this, name, descriptor);
+			}
+		}
 	}
 
 	/**
 	 * Setup of VM context.
 	 */
-	public [PropertySymbol.setupVMContext](): void {
+	protected [PropertySymbol.setupVMContext](): void {
 		if (!VM.isContext(this)) {
 			// The accessors that make the context (see the constructor): the script below reads each name
 			// through the window first, so they have to be gone. A property assigned since (extendClasses()
