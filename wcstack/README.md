@@ -2,21 +2,21 @@
 
 [happy-dom](https://github.com/capricorn86/happy-dom) with performance fixes, a fix of `<select>` and a fix of `<template>` in a table, for server-side rendering with [@wcstack/server](https://github.com/wcstack/wcstack/tree/main/packages/server).
 
-This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, `21.0.4-wcs.2` adds the fix of `<select>`, `21.0.4-wcs.3` the fix of `<template>` in a table, and `21.0.4-wcs.4` two more performance fixes, of `<select>` and of `querySelectorAll()`. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
+This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, `21.0.4-wcs.2` adds the fix of `<select>`, `21.0.4-wcs.3` the fix of `<template>` in a table, and `21.0.4-wcs.4` two more performance fixes, of `<select>` and of `querySelectorAll()`. `21.0.4-wcs.4` is the first version on npm; the three before it were not published. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
 
 The patches are meant to go upstream. The fork drops each one that upstream takes, and ends when upstream has them all.
 
 ## Installing
 
 ```bash
-npm install @wcstack/happy-dom@21.0.4-wcs.3
+npm install @wcstack/happy-dom@21.0.4-wcs.4
 ```
 
 ```js
 import { Window } from '@wcstack/happy-dom';
 ```
 
-The versions are prereleases in semver's terms (`21.0.4-wcs.1` sorts before `21.0.4`), so a range such as `^21.0.4-wcs.1` does not reach `21.0.5-wcs.1`. Depend on an exact version.
+The versions are prereleases in semver's terms (`21.0.4-wcs.4` sorts before `21.0.4`), so a range such as `^21.0.4-wcs.4` does not reach `21.0.5-wcs.1`. Depend on an exact version.
 
 ## What differs from happy-dom 21.0.4
 
