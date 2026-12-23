@@ -94,6 +94,7 @@ const output = execFileSync(
 	['pack', '--json', '--pack-destination', isWindows ? `"${destination}"` : destination],
 	{ cwd: PACKAGE_DIRECTORY, encoding: 'utf8', shell: isWindows }
 );
-const [{ filename }] = JSON.parse(output);
+// npm 12 returns an object with the package names as keys, earlier versions an array.
+const [{ filename }] = Object.values(JSON.parse(output));
 
 console.log(Path.join(destination, filename));

@@ -137,7 +137,9 @@ const packOutput = execFileSync(
 	],
 	{ cwd: work, encoding: 'utf8', shell: isWindows }
 );
-const upstreamFiles = readTarball(Path.join(work, JSON.parse(packOutput)[0].filename));
+// npm 12 returns an object with the package names as keys, earlier versions an array.
+const [{ filename: upstreamTarball }] = Object.values(JSON.parse(packOutput));
+const upstreamFiles = readTarball(Path.join(work, upstreamTarball));
 const files = readTarball(Path.resolve(tarball));
 
 const changedSources = execFileSync(
