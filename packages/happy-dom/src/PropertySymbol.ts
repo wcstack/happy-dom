@@ -58,6 +58,7 @@ export const selectedness = Symbol('selectedness');
 export const selection = Symbol('selection');
 export const setupVMContext = Symbol('setupVMContext');
 export const ensureVMContext = Symbol('ensureVMContext');
+export const deferVMContext = Symbol('deferVMContext');
 export const shadowRoot = Symbol('shadowRoot');
 export const start = Symbol('start');
 export const style = Symbol('style');
