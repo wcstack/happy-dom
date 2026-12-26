@@ -1,5 +1,6 @@
 import GlobalWindow from '../../src/window/GlobalWindow.js';
 import * as PropertySymbol from '../../src/PropertySymbol.js';
+import { VM_GLOBAL_PROPERTY_NAMES } from '../../src/window/VMGlobalPropertyScript.js';
 import { beforeEach, describe, it, expect } from 'vitest';
 
 describe('GlobalWindow', () => {
@@ -8,6 +9,44 @@ describe('GlobalWindow', () => {
 	beforeEach(() => {
 		window = new GlobalWindow({
 			settings: { enableJavaScriptEvaluation: true, suppressCodeGenerationFromStringsWarning: true }
+		});
+	});
+
+	describe('constructor()', () => {
+		it("Has Node.js' globals as values, and no property for one it does not declare.", () => {
+			// GlobalRegistrator copies the properties of the window to globalThis: an accessor that makes a
+			// VM context for its window has no window there.
+			for (const name of VM_GLOBAL_PROPERTY_NAMES) {
+				expect([name, Object.getOwnPropertyDescriptor(window, name)?.get]).toEqual([
+					name,
+					undefined
+				]);
+			}
+			expect(['Reflect', 'GLOBAL', 'root'].filter((name) => name in window)).toEqual([]);
+			expect(window.Array).toBe(Array);
+			expect(window.AbortController.prototype[PropertySymbol.window]).toBe(window);
+		});
+
+		it('Calls setupVMContext() of a subclass once, before the window gets its own classes.', async () => {
+			const calls: unknown[] = [];
+
+			/**
+			 * A window with a VM context setup of its own.
+			 */
+			class SetupWindow extends GlobalWindow {
+				/**
+				 * Records what the window has when it is called.
+				 */
+				protected override [PropertySymbol.setupVMContext](): void {
+					calls.push(this.AbortController);
+				}
+			}
+			const setupWindow = new SetupWindow();
+			expect(calls).toEqual([undefined]);
+			setupWindow.eval('1');
+			expect(calls).toHaveLength(1);
+
+			await setupWindow.happyDOM.close();
 		});
 	});
 

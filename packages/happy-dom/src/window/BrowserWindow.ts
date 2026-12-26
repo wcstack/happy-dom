@@ -415,7 +415,7 @@ function lazyGlobalProperty(name: string): PropertyDescriptor {
 			enumerable: true,
 			get(this: BrowserWindow): unknown {
 				this[PropertySymbol.ensureVMContext]();
-				// A window that makes no context (GlobalWindow) has no value to put in its place.
+				// A window whose setupVMContext() makes no context has no value to put in its place.
 				if (Object.getOwnPropertyDescriptor(this, name)?.get) {
 					delete (<any>this)[name];
 				}
@@ -972,20 +972,7 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 
 		WindowBrowserContext.setWindowBrowserFrameRelation(this, this.#browserFrame);
 
-		// The VM context is made when code first runs in the window (evaluateScript()), or when one of
-		// the global properties it gives the window (Array, Error, eval...) is first read: a window that
-		// does neither — a server rendering a page — does not pay for it (about two thirds of the cost
-		// of a window). Until then, each of those properties is an accessor that makes the context.
-		for (const name of VM_GLOBAL_PROPERTY_NAMES) {
-			if (VM_GLOBAL_PROPERTY_NAMES_OF_OWN_CLASSES.has(name)) {
-				// extendClasses() gives the window its own class under this name, below. An accessor here
-				// would be replaced at once, and replacing a property of an object with this many
-				// properties is slow: the name only takes its place in the order of the properties.
-				(<any>this)[name] = undefined;
-			} else {
-				Object.defineProperty(this, name, lazyGlobalProperty(name));
-			}
-		}
+		this[PropertySymbol.deferVMContext]();
 
 		WindowContextClassExtender.extendClasses(this);
 
@@ -3004,8 +2991,29 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 	}
 
 	/**
+	 * Leaves the VM context to be made when code first runs in the window (evaluateScript()), or when
+	 * one of the global properties it gives the window (Array, Error, eval...) is first read: a window
+	 * that does neither — a server rendering a page — does not pay for it (about two thirds of the cost
+	 * of a window). Until then, each of those properties is an accessor that makes the context.
+	 *
+	 * The constructor calls this where happy-dom calls setupVMContext().
+	 */
+	protected [PropertySymbol.deferVMContext](): void {
+		for (const name of VM_GLOBAL_PROPERTY_NAMES) {
+			if (VM_GLOBAL_PROPERTY_NAMES_OF_OWN_CLASSES.has(name)) {
+				// extendClasses() gives the window its own class under this name, next. An accessor here
+				// would be replaced at once, and replacing a property of an object with this many
+				// properties is slow: the name only takes its place in the order of the properties.
+				(<any>this)[name] = undefined;
+			} else {
+				Object.defineProperty(this, name, lazyGlobalProperty(name));
+			}
+		}
+	}
+
+	/**
 	 * Sets up the VM context when code first runs in the window, or when a global property the context
-	 * gives the window is first read (see the constructor).
+	 * gives the window is first read (see deferVMContext()).
 	 *
 	 * happy-dom calls setupVMContext() in the constructor, before extendClasses(), and a subclass may
 	 * override it (GlobalWindow does, and so can code that uses happy-dom). It gets the same here: it is
@@ -3040,7 +3048,7 @@ export default class BrowserWindow extends EventTarget implements INodeJSGlobal 
 	 */
 	protected [PropertySymbol.setupVMContext](): void {
 		if (!VM.isContext(this)) {
-			// The accessors that make the context (see the constructor): the script below reads each name
+			// The accessors that make the context (see deferVMContext()): the script below reads each name
 			// through the window first, so they have to be gone. A property assigned since (extendClasses()
 			// gives the window its AbortController) is a value now, and stays.
 			for (const name of VM_GLOBAL_PROPERTY_NAMES) {

@@ -87,4 +87,15 @@ export default class GlobalWindow extends Window {
 	protected override [PropertySymbol.setupVMContext](): void {
 		// Do nothing
 	}
+
+	/**
+	 * There is no context to wait for: this window has Node.js' globals. An accessor for one it does not
+	 * declare (Reflect) would stay on it, and GlobalRegistrator copies the window's properties to
+	 * globalThis, where the accessor finds no window to make a context for.
+	 *
+	 * @override
+	 */
+	protected override [PropertySymbol.deferVMContext](): void {
+		this[PropertySymbol.ensureVMContext]();
+	}
 }
