@@ -8,7 +8,9 @@
 //   node wcstack/bench/output-hash.mjs --out <file.json>
 //   node wcstack/bench/output-hash.mjs --diff <a.json> <b.json>
 //
-// Run it once with each happy-dom installed in the server's node_modules, then diff the two files.
+// Run it once with each happy-dom installed in the server's node_modules, then diff the two files. The
+// server imports it as happy-dom or as @wcstack/happy-dom: install it under both names. The file says
+// which package the server imported, and the diff of two runs on the same one fails.
 // Each page is rendered twice, and the two outputs must be the same: an output carries no time or
 // random value of its own.
 
@@ -24,6 +26,10 @@ if (args[0] === '--diff') {
 	const [a, b] = [args[1], args[2]].map((file) => JSON.parse(FS.readFileSync(file, 'utf8')));
 	let differ = 0;
 	console.log(`${a.happyDom} / ${b.happyDom}`);
+	if (a.happyDom === b.happyDom) {
+		console.error('Both files were rendered with the same package: there is nothing to compare.');
+		process.exit(1);
+	}
 	for (const [key, digest] of Object.entries(a.outputs)) {
 		const other = b.outputs[key];
 		const same = other?.sha256 === digest.sha256;
@@ -54,8 +60,13 @@ if (!outFile) {
 
 const server = Path.join(WCSTACK, 'packages/server');
 const { renderToString } = await import(fileUrl(server, 'dist/index.esm.js'));
+const imported = /(from|import\()\s*['"]@wcstack\/happy-dom['"]/.test(
+	FS.readFileSync(Path.join(server, 'dist/index.esm.js'), 'utf8')
+)
+	? '@wcstack/happy-dom'
+	: 'happy-dom';
 const happyDomManifest = JSON.parse(
-	FS.readFileSync(Path.join(server, 'node_modules/happy-dom/package.json'), 'utf8')
+	FS.readFileSync(Path.join(server, 'node_modules', imported, 'package.json'), 'utf8')
 );
 const outputs = {};
 

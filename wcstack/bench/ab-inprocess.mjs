@@ -11,11 +11,12 @@
 //        [--rounds 20] [--block 5] [--warmup 20] [--expect id:n=speedup,...] [--max-old-mb N]
 //
 // A lib dir is the lib directory of a happy-dom package. Each build gets a copy of the server's dist
-// in packages/server/node_modules/.wcs-ab/<name>, whose node_modules/happy-dom holds that lib: the
-// copy imports its own happy-dom and finds the rest (happy-dom's dependencies, @wcstack/state) in the
-// server's node_modules. For each page: `warmup` renders with each build, then `rounds` rounds of
-// `block` renders with A and `block` with B (B first in odd rounds). It prints the median render of
-// each build, A's median over B's (the speed-up of B), and in how many rounds B was faster.
+// in packages/server/node_modules/.wcs-ab/<name>, whose node_modules holds that lib as happy-dom and
+// as @wcstack/happy-dom, the two names a server imports it by: the copy imports its own and finds the
+// rest (happy-dom's dependencies, @wcstack/state) in the server's node_modules. For each page:
+// `warmup` renders with each build, then `rounds` rounds of `block` renders with A and `block` with B
+// (B first in odd rounds). It prints the median render of each build, A's median over B's (the
+// speed-up of B), and in how many rounds B was faster.
 //
 // --expect fails the run when a page's speed-up is below the one given. --max-old-mb sets the heap
 // limit of the workers. With GITHUB_STEP_SUMMARY set, the table is appended to that file too.
@@ -100,14 +101,16 @@ async function main() {
 	// A copy of the server's dist that imports `libDirectory` as its happy-dom, in a worker of its own.
 	const install = (name, libDirectory) => {
 		const directory = Path.join(server, 'node_modules/.wcs-ab', name);
-		const happyDom = Path.join(directory, 'node_modules/happy-dom');
 		FS.rmSync(directory, { recursive: true, force: true });
-		FS.mkdirSync(happyDom, { recursive: true });
-		FS.writeFileSync(
-			Path.join(happyDom, 'package.json'),
-			JSON.stringify({ name: 'happy-dom', type: 'module', main: 'lib/index.js' })
-		);
-		FS.cpSync(Path.resolve(libDirectory), Path.join(happyDom, 'lib'), { recursive: true });
+		for (const packageName of ['happy-dom', '@wcstack/happy-dom']) {
+			const happyDom = Path.join(directory, 'node_modules', packageName);
+			FS.mkdirSync(happyDom, { recursive: true });
+			FS.writeFileSync(
+				Path.join(happyDom, 'package.json'),
+				JSON.stringify({ name: packageName, type: 'module', main: 'lib/index.js' })
+			);
+			FS.cpSync(Path.resolve(libDirectory), Path.join(happyDom, 'lib'), { recursive: true });
+		}
 		FS.cpSync(Path.join(server, 'dist/index.esm.js'), Path.join(directory, 'index.esm.js'));
 		const worker = new Worker(fileURLToPath(import.meta.url), {
 			workerData: { server: pathToFileURL(Path.join(directory, 'index.esm.js')).href },
