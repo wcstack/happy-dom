@@ -131,15 +131,19 @@ jobs:
         working-directory: wcstack/packages/server
         run: npm ci
 
-      # The heap is large because the server on wcstack's main does not close a render's window yet:
-      # one process that renders every page keeps them all.
+      # Each library is installed under both names: the server's dist on wcstack's main imports
+      # "happy-dom" up to 4.37 and "@wcstack/happy-dom" from the release after it.
       - name: Render every page with the upstream release
-        run: node --max-old-space-size=8192 fork/wcstack/bench/output-hash.mjs --out "$RUNNER_TEMP/upstream.json"
+        run: |
+          version="$(node -p "require('./fork/wcstack/upstream.json').version")"
+          (cd wcstack/packages/server && npm install --no-save "happy-dom@$version" "@wcstack/happy-dom@npm:happy-dom@$version")
+          node fork/wcstack/bench/output-hash.mjs --out "$RUNNER_TEMP/upstream.json"
 
       - name: Render every page with this package
         run: |
-          (cd wcstack/packages/server && npm install --no-save "happy-dom@file:$(ls "$RUNNER_TEMP"/package/*.tgz)")
-          node --max-old-space-size=8192 fork/wcstack/bench/output-hash.mjs --out "$RUNNER_TEMP/package.json"
+          package="$(ls "$RUNNER_TEMP"/package/*.tgz)"
+          (cd wcstack/packages/server && npm install --no-save "happy-dom@file:$package" "@wcstack/happy-dom@file:$package")
+          node fork/wcstack/bench/output-hash.mjs --out "$RUNNER_TEMP/package.json"
 
       - name: Compare the outputs
         run: node fork/wcstack/bench/output-hash.mjs --diff "$RUNNER_TEMP/upstream.json" "$RUNNER_TEMP/package.json"
