@@ -46,6 +46,14 @@ jobs:
           version="$(node -p "require('./wcstack/upstream.json').version")-wcs.0"
           node wcstack/build-package.mjs "$version" "$RUNNER_TEMP/package"
 
+      # GlobalRegistrator copies a window's properties to globalThis: a patch that changes how a window
+      # has them can pass every test of happy-dom and break it (21.0.4-wcs.4 did).
+      - name: Test @happy-dom/global-registrator on the build
+        working-directory: packages/@happy-dom/global-registrator
+        run: |
+          npm run compile
+          npm run test:node
+
       - name: Compare the package with the upstream release
         run: node wcstack/check-package.mjs "$RUNNER_TEMP"/package/*.tgz
 
