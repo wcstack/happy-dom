@@ -2,21 +2,21 @@
 
 [happy-dom](https://github.com/capricorn86/happy-dom) with performance fixes, a fix of `<select>` and a fix of `<template>` in a table, for server-side rendering with [@wcstack/server](https://github.com/wcstack/wcstack/tree/main/packages/server).
 
-This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, `21.0.4-wcs.2` adds the fix of `<select>`, `21.0.4-wcs.3` the fix of `<template>` in a table, and `21.0.4-wcs.4` two more performance fixes, of `<select>` and of `querySelectorAll()`. `21.0.4-wcs.4` is the first version on npm; the three before it were not published. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
+This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, `21.0.4-wcs.2` adds the fix of `<select>`, `21.0.4-wcs.3` the fix of `<template>` in a table, `21.0.4-wcs.4` two more performance fixes, of `<select>` and of `querySelectorAll()`, and `21.0.4-wcs.5` repairs `GlobalWindow`, which `21.0.4-wcs.4` broke for `GlobalRegistrator` ([below](#performance)). `21.0.4-wcs.4` is the first version on npm; the three before it were not published. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
 
 The patches are meant to go upstream. The fork drops each one that upstream takes, and ends when upstream has them all.
 
 ## Installing
 
 ```bash
-npm install @wcstack/happy-dom@21.0.4-wcs.4
+npm install @wcstack/happy-dom@21.0.4-wcs.5
 ```
 
 ```js
 import { Window } from '@wcstack/happy-dom';
 ```
 
-The versions are prereleases in semver's terms (`21.0.4-wcs.4` sorts before `21.0.4`), so a range such as `^21.0.4-wcs.4` does not reach `21.0.5-wcs.1`. Depend on an exact version.
+The versions are prereleases in semver's terms (`21.0.4-wcs.5` sorts before `21.0.4`), so a range such as `^21.0.4-wcs.5` does not reach `21.0.5-wcs.1`. Depend on an exact version.
 
 ## What differs from happy-dom 21.0.4
 
@@ -39,7 +39,7 @@ What a page can observe:
 
 - With a selector of one compound selector, such as `li` or `[data-wcs]`, `querySelectorAll()` returns every match under an element with more than 65,536 children. happy-dom 21.0.4 dropped the matches past the 65,536th child, as it numbered the children with one UTF-16 code unit to sort the matches; so does this package for a selector with a combinator or a comma.
 - A `MutationObserver` on an inserted `DocumentFragment` receives one record with all the removed nodes instead of one record per child, as in browsers. The fragment is already empty when the `connectedCallback()` of the first inserted node runs.
-- Until a window's V8 context is created, 55 of the window's globals (`Array`, `Error`, `eval`, `Function`, ...) are accessors rather than data properties. Reading one, or running code in the window, creates the context; the values are the same as before.
+- Until a window's V8 context is created, 55 of the window's globals (`Array`, `Error`, `eval`, `Function`, ...) are accessors rather than data properties. Reading one, or running code in the window, creates the context; the values are the same as before. A `GlobalWindow` has no context and no such accessors: its properties are the same as with happy-dom 21.0.4. In `21.0.4-wcs.4` it had accessors for `Reflect`, `GLOBAL` and `root`; `GlobalRegistrator` copied them to `globalThis`, and `Reflect` threw `this[PropertySymbol.ensureVMContext] is not a function` there.
 - A subclass that overrides `[PropertySymbol.setupVMContext]()`, as @wcstack/server does, has it called at that point too, instead of in the constructor. It is called once, and what it assigns does not replace a value the window had before, such as its own `AbortController` and `AbortSignal`: the window ends up with the same values as with happy-dom 21.0.4.
 
 ### `<select>` (from `21.0.4-wcs.2`)
