@@ -18,6 +18,16 @@ import { Window } from '@wcstack/happy-dom';
 
 The versions are prereleases in semver's terms (`21.0.4-wcs.5` sorts before `21.0.4`), so a range such as `^21.0.4-wcs.5` does not reach `21.0.5-wcs.1`. Depend on an exact version.
 
+@wcstack/server depends on the package since 5.1 and installs it: a project that only renders pages does not have to.
+
+To run tests on it — vitest's `environment: "happy-dom"`, [@wcstack/testing](https://github.com/wcstack/wcstack/tree/main/packages/testing)'s `installDom()` — install it under the name they import:
+
+```bash
+npm install -D happy-dom@npm:@wcstack/happy-dom@21.0.4-wcs.5
+```
+
+npm refuses it beside @wcstack/testing 5.1 or earlier (`ERESOLVE`), whose range for `happy-dom` takes no prerelease.
+
 ## What differs from happy-dom 21.0.4
 
 ### Performance
@@ -75,15 +85,15 @@ The first element in a `<template>` decides what the rest of it is read as, as i
 
 Chromium, Firefox and WebKit agree with each other on 199 of 205 cases: a `<template>` in a table, the elements of a table in a `<template>`, and the markup next to them that this fix must leave alone. This package gives the answer of a browser in 161 of the 205, happy-dom 21.0.4 in 42, and all of those 42 are among the 161. The other 44 are outside this fix: a `<script>` or a `<style>` in a table is still moved in front of it, with its text left in the table; a `<div>`, a `<form>` or text in a table is still not put where browsers put it; a cell without its row and a `<col>` without its `<colgroup>` are dropped in a `<template>`, where browsers add the row and the group; and the `innerHTML` of a `<template>` still reads rows and cells at any depth, so a `<table><tr>` in it gets no `<tbody>`.
 
-@wcstack/server renders the 23 pages above to the same HTML as before: it takes each `<template>` of a table out of a page before happy-dom parses it, and puts it back afterwards (`setInnerHTML`). On this package it does not have to. With that step replaced by a plain `innerHTML`, the 23 pages come out the same, and the server's tests pass but for one. What the step does not reach is now parsed as in browsers, and the HTML of such a page changes: a `<template>` in a table without its end tag is rendered (its rows were left in the table as they are written), and in HTML that a page sets through an `html:` or `innerHTML:` binding, a row in a `<template>` stays there (it became a row of the table).
+@wcstack/server renders the 23 pages above to the same HTML as before: it takes each `<template>` of a table out of a page before happy-dom parses it, and puts it back afterwards (`setInnerHTML`). On this package it does not have to. With that step replaced by a plain `innerHTML`, the 23 pages come out the same. What the step does not reach is now parsed as in browsers, and the HTML of such a page changes: a `<template>` in a table without its end tag is rendered (its rows were left in the table as they are written), and in HTML that a page sets through an `html:` or `innerHTML:` binding, a row in a `<template>` stays there (it became a row of the table).
 
-That test holds what the parser of happy-dom 21.0.4 does: it states that a `<template>` is moved out of a `<tbody>`. Another test of the server holds that a window is a V8 context as soon as it is made, which on this package it is once the context is needed (see above). They are wcstack's to change when it uses this package, and CI leaves them out until then. Two tests of @wcstack/state put back the row that the parser dropped from a `<template>`, so with this package the row was there twice; wcstack has changed them to set the row instead ([wcstack/wcstack#863](https://github.com/wcstack/wcstack/pull/863)).
+Two tests of @wcstack/state put back the row that the parser dropped from a `<template>`, so with this package the row was there twice; wcstack has changed them to set the row instead ([wcstack/wcstack#863](https://github.com/wcstack/wcstack/pull/863)).
 
 ### The package
 
 The package also carries the public suffix list that happy-dom 21.0.4 was published with: upstream's release regenerates it, and the file at the `v21.0.4` tag lacks two entries. Before a release, CI compares the package with happy-dom 21.0.4 on npm file by file. Only the files these patches change may differ, plus the version file and the package's name, version, description, links and README.
 
-CI also renders wcstack's benchmark pages (`wcstack/bench/`) with @wcstack/server on both: the HTML must be byte for byte the same, and the renders must stay faster than with happy-dom 21.0.4, alternating between the two in one process. It runs the tests of @wcstack/server and @wcstack/state on the package as well, but for the two tests of the server named above, and type-checks the server against the package.
+CI also renders wcstack's benchmark pages (`wcstack/bench/`) with @wcstack/server on both: the HTML must be byte for byte the same, and the renders must stay faster than with happy-dom 21.0.4, alternating between the two in one process. It runs the tests of @wcstack/server, @wcstack/state and @wcstack/testing on the package as well, and type-checks the server against the package.
 
 ## Upstream
 
@@ -97,7 +107,7 @@ CI also renders wcstack's benchmark pages (`wcstack/bench/`) with @wcstack/serve
 - `wcs/v<version>` has the patches on top of the upstream release `v<version>`. `wcstack/` holds the build and the checks; `.github/workflows/wcstack-ci.yml` and `wcstack-release.yml` run them.
 - A tag `v<version>-wcs.<n>` on that branch publishes `@wcstack/happy-dom@<version>-wcs.<n>` to npm, after the checks pass.
 
-For a new upstream release `v<new>`: create `wcs/v<new>` from that tag, cherry-pick the patches upstream has not taken, update `wcstack/upstream.json`, and tag once CI passes.
+For a new upstream release `v<new>`: create `wcs/v<new>` from that tag, cherry-pick the patches upstream has not taken, update `wcstack/upstream.json`, and tag once CI passes. In wcstack, the new version goes into `packages/server` (the exact dependency) and into the range `packages/testing` has for `happy-dom`: a range takes a prerelease only of the version it names.
 
 ## License
 

@@ -2,8 +2,8 @@ name: wcstack CI
 
 # The checks of the @wcstack/happy-dom fork (wcstack/README.md): happy-dom's lint and tests, the
 # package compared file by file with the upstream release it is based on, and the tests of
-# @wcstack/server and @wcstack/state run on the package. wcstack-release.yml calls this workflow
-# before it publishes.
+# @wcstack/server, @wcstack/state and @wcstack/testing run on the package. wcstack-release.yml calls
+# this workflow before it publishes.
 
 on:
   push:
@@ -82,22 +82,16 @@ jobs:
         with:
           node-version: 22
 
-      # The package is installed under both names, as @wcstack/server imports "happy-dom" until it
-      # switches to "@wcstack/happy-dom". The server extends the package's Window, so it is
-      # type-checked against the package too.
-      #
-      # Two tests of the server are left out. They hold what happy-dom 21.0.4 does where this package
-      # differs: one states what its parser does with a <template> in a table ("前提: ..."), which this
-      # package fixes, and one that a window is a V8 context as soon as it is made, which on this
-      # package it is once the context is needed. They are wcstack's to change when it uses this package.
+      # The server renders on "@wcstack/happy-dom" and has npm's happy-dom for the tests of its helpers
+      # on a user's window: only the first is replaced. The server extends the package's Window, so it
+      # is type-checked against the package too.
       - name: Test @wcstack/server
         working-directory: wcstack/packages/server
         run: |
-          package="$(ls "$RUNNER_TEMP"/package/*.tgz)"
           npm ci
-          npm install --no-save "happy-dom@file:$package" "@wcstack/happy-dom@file:$package"
+          npm install --no-save "@wcstack/happy-dom@file:$(ls "$RUNNER_TEMP"/package/*.tgz)"
           npx tsc --noEmit
-          npx vitest run -t '^(?!.*(前提: happy-dom の innerHTML は|これまでどおり VM の文脈にする))'
+          npx vitest run
           npx vitest run --config vitest.e2e.config.ts
 
       - name: Test @wcstack/state
@@ -105,6 +99,16 @@ jobs:
         run: |
           npm ci
           npm install --no-save "happy-dom@file:$(ls "$RUNNER_TEMP"/package/*.tgz)"
+          npx vitest run
+
+      # The package as the window of a user's tests, under the name vitest's happy-dom environment
+      # imports. --legacy-peer-deps: up to 5.1, @wcstack/testing's range for happy-dom takes no
+      # prerelease.
+      - name: Test @wcstack/testing
+        working-directory: wcstack/packages/testing
+        run: |
+          npm ci
+          npm install --no-save --legacy-peer-deps "happy-dom@file:$(ls "$RUNNER_TEMP"/package/*.tgz)"
           npx vitest run
 
   # The pages of wcstack/bench/ rendered with @wcstack/server: the HTML must be the same with this
