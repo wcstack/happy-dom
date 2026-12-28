@@ -87,6 +87,15 @@ const TEMPLATE_CONTENT_NEUTRAL_TAG_NAMES = [
 ];
 
 /**
+ * Local names of the elements in the SVG namespace that have elements in the HTML namespace as content.
+ *
+ * They are also a boundary: what is written in one doesn't close an element that was opened outside of it.
+ *
+ * @see https://html.spec.whatwg.org/multipage/parsing.html#html-integration-point
+ */
+const SVG_HTML_INTEGRATION_POINT_LOCAL_NAMES = ['foreignObject', 'desc', 'title'];
+
+/**
  * Markup read state (which state the parser is in).
  */
 enum MarkupReadStateEnum {
@@ -572,7 +581,7 @@ export default class HTMLParser {
 				this.currentNode = this.nodeStack[this.nodeStack.length - 1] || this.rootNode;
 			} else if (
 				config?.contentModel === HTMLElementConfigContentModelEnum.noSelfDescendants &&
-				this.tagNameStack.includes(tagName)
+				this.tagNameStack.lastIndexOf(tagName) > this.getIntegrationPointIndex()
 			) {
 				while (this.currentNode !== this.rootNode) {
 					if ((<Element>this.currentNode)[PropertySymbol.tagName] === tagName) {
@@ -701,14 +710,14 @@ export default class HTMLParser {
 	 */
 	private parseEndTag(tagName: string): void {
 		// SVG elements are case-sensitive.
-		const name =
-			(<Element>this.currentNode)[PropertySymbol.namespaceURI] === NamespaceURI.html
-				? StringUtility.asciiUpperCase(tagName)
-				: SVGElementConfig[StringUtility.asciiLowerCase(tagName)]?.localName || tagName;
+		const isHTML = (<Element>this.currentNode)[PropertySymbol.namespaceURI] === NamespaceURI.html;
+		const name = isHTML
+			? StringUtility.asciiUpperCase(tagName)
+			: SVGElementConfig[StringUtility.asciiLowerCase(tagName)]?.localName || tagName;
 		const index = this.tagNameStack.lastIndexOf(name);
 
 		// We close all tags up until the first tag that matches the end tag.
-		if (index !== -1) {
+		if (index !== -1 && (!isHTML || index > this.getIntegrationPointIndex())) {
 			this.nodeStack.splice(index, this.nodeStack.length - index);
 			this.tagNameStack.splice(index, this.tagNameStack.length - index);
 			this.currentNode = this.nodeStack[this.nodeStack.length - 1] || this.rootNode;
@@ -898,6 +907,22 @@ export default class HTMLParser {
 	}
 
 	/**
+	 * Returns the index in the stack of the innermost SVG element that has elements in the HTML namespace as content.
+	 *
+	 * Tag names in the HTML namespace are in upper case in the stack, so that an HTML <title> is not matched.
+	 *
+	 * @returns Index, or -1 if there is none.
+	 */
+	private getIntegrationPointIndex(): number {
+		for (let i = this.tagNameStack.length - 1; i > 0; i--) {
+			if (SVG_HTML_INTEGRATION_POINT_LOCAL_NAMES.includes(this.tagNameStack[i]!)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/**
 	 * Creates an element or returns a reference to it.
 	 *
 	 * @param tagName Tag name.
@@ -913,7 +938,12 @@ export default class HTMLParser {
 			return this.rootDocument!.createElementNS(NamespaceURI.svg, 'svg');
 		}
 
-		if (namespaceURI === NamespaceURI.svg) {
+		if (
+			namespaceURI === NamespaceURI.svg &&
+			!SVG_HTML_INTEGRATION_POINT_LOCAL_NAMES.includes(
+				(<Element>this.currentNode)[PropertySymbol.localName]!
+			)
+		) {
 			return this.rootDocument!.createElementNS(
 				NamespaceURI.svg,
 				SVGElementConfig[lowerTagName]?.localName || tagName

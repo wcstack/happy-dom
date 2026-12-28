@@ -366,9 +366,9 @@ export default class HTMLTextAreaElement extends HTMLElement {
 	 *
 	 * @param value Value.
 	 */
-	public set value(value: string) {
+	public set value(value: string | null) {
 		const oldValue = this[PropertySymbol.value];
-		this[PropertySymbol.value] = value;
+		this[PropertySymbol.value] = value === null ? '' : String(value);
 
 		if (oldValue !== this[PropertySymbol.value]) {
 			this.#selectionStart = this[PropertySymbol.value].length;

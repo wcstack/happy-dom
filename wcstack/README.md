@@ -1,29 +1,29 @@
 # @wcstack/happy-dom
 
-[happy-dom](https://github.com/capricorn86/happy-dom) with performance fixes, a fix of `<select>` and a fix of `<template>` in a table, for server-side rendering with [@wcstack/server](https://github.com/wcstack/wcstack/tree/main/packages/server).
+[happy-dom](https://github.com/capricorn86/happy-dom) with performance fixes, and fixes of `<select>`, of `<template>` in a table, of `<textarea>` and of HTML in an `<svg>`, for server-side rendering with [@wcstack/server](https://github.com/wcstack/wcstack/tree/main/packages/server).
 
-This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, `21.0.4-wcs.2` adds the fix of `<select>`, `21.0.4-wcs.3` the fix of `<template>` in a table, `21.0.4-wcs.4` two more performance fixes, of `<select>` and of `querySelectorAll()`, and `21.0.4-wcs.5` repairs `GlobalWindow`, which `21.0.4-wcs.4` broke for `GlobalRegistrator` ([below](#performance)). `21.0.4-wcs.4` is the first version on npm; the three before it were not published. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
+This is a fork. Each version is an upstream release with a few patches on top: `21.0.4-wcs.1` is happy-dom 21.0.4 with the performance fixes below, `21.0.4-wcs.2` adds the fix of `<select>`, `21.0.4-wcs.3` the fix of `<template>` in a table, `21.0.4-wcs.4` two more performance fixes, of `<select>` and of `querySelectorAll()`, and `21.0.4-wcs.5` repairs `GlobalWindow`, which `21.0.4-wcs.4` broke for `GlobalRegistrator` ([below](#performance)). `21.0.4-wcs.6` adds the [fixes of form values and of HTML in an `<svg>`](#form-values-and-html-in-an-svg-from-2104-wcs6). `21.0.4-wcs.4` is the first version on npm; the three before it were not published. The API is happy-dom's; see [its documentation](https://github.com/capricorn86/happy-dom/wiki).
 
 The patches are meant to go upstream. The fork drops each one that upstream takes, and ends when upstream has them all.
 
 ## Installing
 
 ```bash
-npm install @wcstack/happy-dom@21.0.4-wcs.5
+npm install @wcstack/happy-dom@21.0.4-wcs.6
 ```
 
 ```js
 import { Window } from '@wcstack/happy-dom';
 ```
 
-The versions are prereleases in semver's terms (`21.0.4-wcs.5` sorts before `21.0.4`), so a range such as `^21.0.4-wcs.5` does not reach `21.0.5-wcs.1`. Depend on an exact version.
+The versions are prereleases in semver's terms (`21.0.4-wcs.6` sorts before `21.0.4`), so a range such as `^21.0.4-wcs.6` does not reach `21.0.5-wcs.1`. Depend on an exact version.
 
 @wcstack/server depends on the package since 5.1 and installs it: a project that only renders pages does not have to.
 
 To run tests on it — vitest's `environment: "happy-dom"`, [@wcstack/testing](https://github.com/wcstack/wcstack/tree/main/packages/testing)'s `installDom()` — install it under the name they import:
 
 ```bash
-npm install -D happy-dom@npm:@wcstack/happy-dom@21.0.4-wcs.5
+npm install -D happy-dom@npm:@wcstack/happy-dom@21.0.4-wcs.6
 ```
 
 npm refuses it beside @wcstack/testing 5.1 or earlier (`ERESOLVE`), whose range for `happy-dom` takes no prerelease.
@@ -66,7 +66,7 @@ A `<select>` has the same option selected as in browsers after it is parsed or c
 | The `<select>` is moved to another parent after `selectedIndex = -1` | the first option is selected again | no option is selected |
 | `<select multiple size="1">` with no `selected` is parsed | the first option is selected | no option is selected |
 
-Chromium, Firefox and WebKit agree with each other on 120 cases of parsing, copying and changing a `<select>`. This package gives their answer in 111 of them, happy-dom 21.0.4 in 42. The other 9 are outside this fix: `add()` and `remove(index)` of the `<select>`, the setter of `options.length`, `defaultSelected`, a change of `multiple`, `size="0"`, `selectedOptions` after the selection changes, and `value` when two options have the same value.
+Chromium, Firefox and WebKit agree with each other on 120 cases of parsing, copying and changing a `<select>`. This package gives their answer in 111 of them, happy-dom 21.0.4 in 42. The other 9 are outside this fix: `add()` and `remove(index)` of the `<select>`, the setter of `options.length`, `defaultSelected`, a change of `multiple`, `size="0"`, `selectedOptions` after the selection changes, and `value` when two options have the same value (fixed in `21.0.4-wcs.6`, below).
 
 The fix changes what a script reads from a `<select>`, not the HTML that @wcstack/server renders: the 23 pages above and 24 more pages with a `<select>` come out the same as with happy-dom 21.0.4.
 
@@ -88,6 +88,17 @@ Chromium, Firefox and WebKit agree with each other on 199 of 205 cases: a `<temp
 @wcstack/server renders the 23 pages above to the same HTML as before: it takes each `<template>` of a table out of a page before happy-dom parses it, and puts it back afterwards (`setInnerHTML`). On this package it does not have to. With that step replaced by a plain `innerHTML`, the 23 pages come out the same. What the step does not reach is now parsed as in browsers, and the HTML of such a page changes: a `<template>` in a table without its end tag is rendered (its rows were left in the table as they are written), and in HTML that a page sets through an `html:` or `innerHTML:` binding, a row in a `<template>` stays there (it became a row of the table).
 
 Two tests of @wcstack/state put back the row that the parser dropped from a `<template>`, so with this package the row was there twice; wcstack has changed them to set the row instead ([wcstack/wcstack#863](https://github.com/wcstack/wcstack/pull/863)).
+
+### Form values, and HTML in an `<svg>` (from `21.0.4-wcs.6`)
+
+| Case | happy-dom 21.0.4 | This package |
+| --- | --- | --- |
+| `select.value = 1` over `<option>0<option>1` | no option is selected: the number is compared with the strings | the value is compared as a string, and 1 is selected |
+| `select.value = 'b'` over `<option>a<option>b<option>b` | the last `b` is selected | the first `b` is selected |
+| `textarea.value = null` over `<textarea>old</textarea>` | the value is `old` again | the value is empty |
+| `<svg><foreignObject><p title="x"></p></foreignObject></svg>` is parsed | the `<p>` is an SVG element without `title` or the other properties of an HTML element, and a `<template>` there has no `content` | they are HTML elements |
+
+The content of an SVG `<desc>` and `<title>` is read as HTML too, as the HTML standard says. An element written in one of the three does not close an element outside of the `<svg>`. On 176 pieces of markup with one of them, this package builds the same tree as Chromium for 159, happy-dom 21.0.4 for 9. The other 17 differ for reasons outside this fix: two texts that a browser joins in one node, the empty `<p>` that a stray `</p>` makes, and an `<a>` around an `<a>`.
 
 ### The package
 
