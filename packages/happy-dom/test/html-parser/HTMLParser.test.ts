@@ -480,6 +480,43 @@ describe('HTMLParser', () => {
 			expect(result.childNodes[0].childNodes[0].nodeType).toBe(Node.TEXT_NODE);
 		});
 
+		for (const name of ['foreignObject', 'desc', 'title']) {
+			it(`Parses the elements in an SVG <${name}> as HTML elements.`, () => {
+				const html = `<svg><${name}><p title="a">x</p><svg><g></g></svg></${name}><g></g></svg><p>y</p>`;
+				const result = new HTMLParser(window).parse(html);
+				const [p, svg] = result.children[0].children[0].children;
+
+				expect(p).toBeInstanceOf(window.HTMLParagraphElement);
+				expect((<HTMLElement>p).title).toBe('a');
+				expect(svg.children[0].namespaceURI).toBe(NamespaceURI.svg);
+				expect(result.children[0].children[1].namespaceURI).toBe(NamespaceURI.svg);
+				expect(new HTMLSerializer().serializeToString(result)).toBe(html);
+			});
+		}
+
+		it('Keeps the content of a <template> in an SVG <foreignObject>.', () => {
+			const result = new HTMLParser(window).parse(
+				'<svg><foreignObject><template><b>x</b></template></foreignObject></svg>'
+			);
+			const template = <HTMLTemplateElement>result.querySelector('foreignObject')!.children[0];
+
+			expect(template.content.children[0].textContent).toBe('x');
+		});
+
+		it('Closes no element outside of an SVG <foreignObject> from inside of it.', () => {
+			const html =
+				'<button><svg><foreignObject><button>x</button>y</foreignObject></svg>z</button>';
+			let result = new HTMLParser(window).parse(html);
+			expect(new HTMLSerializer().serializeToString(result)).toBe(html);
+
+			result = new HTMLParser(window).parse(
+				'<div><svg><foreignObject><b>x</div>y</b></foreignObject></svg>z</div>'
+			);
+			expect(new HTMLSerializer().serializeToString(result)).toBe(
+				'<div><svg><foreignObject><b>xy</b></foreignObject></svg>z</div>'
+			);
+		});
+
 		it('Parses an SVG with "xmlns" set to SVG.', () => {
 			const result = new HTMLParser(window).parse(
 				`

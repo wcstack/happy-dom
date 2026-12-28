@@ -62,6 +62,19 @@ describe('HTMLTextAreaElement', () => {
 	});
 
 	describe('set value()', () => {
+		it('Sets an empty value for null, and a string for other values.', () => {
+			element.textContent = 'default';
+
+			element.value = null;
+			expect(element.value).toBe('');
+
+			element.value = <string>(<unknown>1);
+			expect(element.value).toBe('1');
+
+			element.value = <string>(<unknown>undefined);
+			expect(element.value).toBe('undefined');
+		});
+
 		it('Sets a value and selection range.', () => {
 			element.selectionDirection = HTMLInputElementSelectionDirectionEnum.forward;
 			element.textContent = 'TEST_VALUE';

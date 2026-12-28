@@ -417,10 +417,14 @@ export default class HTMLSelectElement extends HTMLElement {
 	 */
 	public set value(value: string) {
 		const options = QuerySelector.querySelectorAll(this, 'option')[PropertySymbol.items];
+		const stringValue = String(value);
+		let isFound = false;
 
 		for (let i = 0, max = options.length; i < max; i++) {
 			const option = <HTMLOptionElement>options[i];
-			if (option.value === value) {
+			// Only the first option with the value is selected.
+			if (!isFound && option.value === stringValue) {
+				isFound = true;
 				option[PropertySymbol.selectedness] = true;
 				option[PropertySymbol.dirtyness] = true;
 			} else {

@@ -132,6 +132,25 @@ describe('HTMLSelectElement', () => {
 			expect(element.options.selectedIndex).toBe(0);
 		});
 
+		it('Compares the value as a string.', () => {
+			element.innerHTML = '<option>0</option><option>1</option><option>null</option>';
+
+			element.value = <string>(<unknown>1);
+			expect(element.selectedIndex).toBe(1);
+
+			element.value = <string>(<unknown>null);
+			expect(element.selectedIndex).toBe(2);
+		});
+
+		it('Selects the first option when several have the value.', () => {
+			element.innerHTML = '<option>a</option><option>b</option><option id="last">b</option>';
+
+			element.value = 'b';
+
+			expect(element.selectedIndex).toBe(1);
+			expect((<HTMLOptionElement>element.querySelector('#last')).selected).toBe(false);
+		});
+
 		it('Should not dispatch "change" event', () => {
 			const option1 = <HTMLOptionElement>document.createElement('option');
 			const option2 = <HTMLOptionElement>document.createElement('option');
